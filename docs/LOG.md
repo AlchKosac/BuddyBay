@@ -1,0 +1,7 @@
+# Deník změn
+
+- 2026-12-03: úklid dokumentace podle `_START_HERE\NAVOD_STRUKTURA_PROJEKTU.md` (část 3): přidán `CLAUDE.md`, `docs/MAP.md`, `docs/STAV.md`, `docs/LOG.md`.
+- 2026-12-03: `Servo-skull-package.zip` přesunut z kořene do `archive/`.
+- 2026-12-03: kontrola `CLAUDE.md` a `docs/MAP.md` proti kódu: doplněny `build.rs` a `Cargo.lock`, upraven popis souborů peťů v `MAP.md`.
+- 2026-12-07: spike čtení Windows notifikací přes WinRT UserNotificationListener (nebalená aplikace, mimo repo): přístup Allowed, čtení funguje.
+- 2026-12-07: čtení Windows notifikací: vlákno v main.rs předává toasty povolených aplikací (notify-allow.txt) do inboxu, pole silent potlačí toast; ověřeno debug buildem.

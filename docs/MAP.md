@@ -1,0 +1,63 @@
+# Mapa kódu
+
+Aktualizováno: 7. 12. 2026
+
+## Složky a soubory
+
+| Cesta | Co tam je |
+|---|---|
+| `README.md` | anglický popis, odkazy na releases, build |
+| `docs/README.cs.md` | český popis |
+| `docs/inbox.md` | formát hlášení od agentů (složka inboxu) |
+| `assets/` | logo (`logo.png`, `logo-256.png`) a screenshoty pro README |
+| `archive/` | lokální archiv, např. `archive/Servo-skull-package.zip`, gitem ignorován (viz CLAUDE.md) |
+| `src-tauri/Cargo.toml` | Rust závislosti a verze (tauri, tray-icon, notification, updater) |
+| `src-tauri/tauri.conf.json` | verze, okno, bundle NSIS, updater (endpoint, veřejný klíč) |
+| `src-tauri/build.rs` | build skript Tauri (generuje kontext z konfigurace) |
+| `src-tauri/Cargo.lock` | zamčené verze závislostí, aktualizuje se sám při buildu |
+| `src-tauri/capabilities/default.json` | oprávnění hlavního okna |
+| `src-tauri/icons/` | ikony pro okno, tray a installer |
+| `src-tauri/src/main.rs` | celý backend (viz tabulka níže) |
+| `src/index.html` | jediná stránka ostrova (bar, nastavení, chat) |
+| `src/main.js` | veškerá logika frontendu (viz tabulka níže) |
+| `src/styles.css` | základní vzhled, dock, chat, nastavení |
+| `src/skins/` | skiny: `glass-dock.css`, `brass-radio.css`, `terminal-pet.css`, `windows.css` |
+| `src/i18n/` | texty: `en.json` (výchozí), `cs.json` |
+| `src/usage.html` | samostatné okno spotřeby tokenů |
+| `src/assets/pets/` | spritesheety pro každého peta (`cute-dragon`, `pacman`, `servo-skull`); `pacman/states.json` a `servo-skull/pet-record.json` |
+
+## Backend `src-tauri/src/main.rs`
+
+| Oblast | Funkce | Poznámka |
+|---|---|---|
+| Modely | `ask_ollama`, `ask_anthropic`, `ask_openai`, `ask_agent` | vrací odpověď a počty tokenů |
+| Seznam modelů | `list_models` | |
+| Okno a dock | `place_top_center`, `place_island` | pozice podle pracovní plochy monitoru (nad lištou) |
+| Spotřeba | `open_usage_window` | otevře `usage.html` |
+| Inbox | `inbox_dir`, `parse_message`, `take_inbox`, `inbox_path` | čte `%APPDATA%\BuddyBay\inbox` |
+| Toast | `notify_report` | Windows notifikace, volá JS když okno nemá fokus |
+| Čtení notifikací | `notif_listener` (modul, jen Windows), `allow_list`, `forward` | vlákno každé 3 s čte toasty ostatních aplikací z `%APPDATA%\BuddyBay\notify-allow.txt` a povolené předává do inboxu |
+| Tray | `build_tray`, `show_main_window` | ikona v oznamovací oblasti s menu |
+| Autostart a zkratky | `get_autostart`, `set_autostart`, `get_shortcut`, `set_shortcut` | registr HKCU a zástupci |
+| Aktualizace | `check_update` | updater z GitHub `latest.json` |
+| Systém | `get_system_theme`, `quit_app` | |
+| Vstup | `main` | registrace pluginů, tray a příkazů |
+
+## Frontend `src/main.js`
+
+| Oblast | Funkce / konstanty | Poznámka |
+|---|---|---|
+| Pety | `PETS` | stavy a řádky spritesheetu |
+| Připojení buddyho | `sanitizeConnection`, `BUDDY_PROMPT_DEFAULT` | |
+| Chat | `renderChat`, `openChat`, `onBuddyClick`, `pushChat` | |
+| Spotřeba | `USAGE_KEY`, `loadUsage`, `recordUsage` | localStorage `buddybay.usage` |
+| Inbox | `pollInbox`, `startInbox`, `showReport` | toast přes `notify_report` |
+| Umístění | `PLACEMENTS`, `windowBox`, `applySize`, `setPlacement`, `placementPicker` | top, bottom, left, right |
+| Ostrov | `revealIsland` | zobrazení a auto-hide |
+
+## Kde hledat typické věci
+- Nový příkaz pro frontend: `src-tauri/src/main.rs` (`generate_handler!` v `main`) a volání `invoke` v `src/main.js`.
+- Nový text v UI: `src/i18n/en.json` a `cs.json`.
+- Vzhled skinu: příslušný soubor v `src/skins/`.
+- Nové oprávnění okna: `src-tauri/capabilities/default.json`.
+- Nová verze: `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `README.md`.

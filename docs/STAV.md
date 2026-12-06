@@ -1,0 +1,29 @@
+# Stav práce
+
+Aktualizováno: 7. 12. 2026
+
+## Hotovo
+- Vydána verze 0.1.4 (commit `ceba8f0`) s instalátorem, zipem a `latest.json`.
+- Hlášení od agentů přes inbox (`docs/inbox.md`), bublina a záznam v chatu buddyho.
+- Windows toast při hlášení, když okno nemá fokus (`notify_report`).
+- Ikona v oznamovací oblasti: Zobrazit, Skrýt, Spotřeba tokenů, Ukončit.
+- Umístění docku na všech čtyřech hranách, chat panel, okno spotřeby tokenů.
+- Kontrola `CLAUDE.md` a `docs/MAP.md` proti kódu (cesty existují, funkce sedí; doplněny `build.rs`, `Cargo.lock`, přesný popis souborů peťů).
+
+## Rozpracované
+- Čtení Windows notifikací (`notif_listener` v `main.rs`): povolené aplikace (`notify-allow.txt`) se předávají do inboxu jako hlášení buddyho. Ověřeno v debug buildu testovacím toastem (jedno předání, bez smyčky). Neověřeno: nainstalovaná verze, čistý účet (dialog o přístupu), a aplikace s jiným AUMID než PowerShell.
+- Otevřené: buddy říká text přesně tak, jak přišel. Přeformulování jeho modelem (stojí tokeny, posílá text do cloudu) zatím není.
+- Otevřené: notifikace z BuddyBay bez `silent` se dál zobrazují jako toast, pokud okno nemá fokus.
+
+## Neověřeno v běžící aplikaci
+- Toast a ikona v tray u nainstalované verze 0.1.4 (kompilace projde, vizuálně ne).
+- Bublina hlášení a rozvinutí docku po doručení reportu.
+- Okno spotřeby tokenů uvnitř aplikace (v prohlížeči ano).
+- Animace dračka: pohled doleva a oheň.
+- Chat a dock na všech čtyřech hranách.
+
+## Otevřené otázky (čeká na majitele)
+- Co dělat se souborem `Servo-skull-package.zip` v kořeni (ponechat, přesunout, smazat).
+- Hooky z Claude Code do inboxu (notifikace o dokončené session) a e-mail: chceš to?
+- Admin klíč Anthropic pro přehled nákladů organizace.
+- Relay nebo jiná cesta pro agenty na jiném PC.
