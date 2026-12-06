@@ -368,6 +368,7 @@ pub struct InboxMessage {
     text: String,
     mood: String,
     ts: u64, // epoch v ms
+    silent: bool, // bez Windows toastu (zprava uz prisla jako notifikace)
 }
 
 fn str_field(v: &serde_json::Value, key: &str, max: usize) -> Option<String> {
@@ -387,6 +388,7 @@ fn parse_message(bytes: &[u8], file_ts: u64, file_stem: &str) -> Result<InboxMes
         text,
         mood: str_field(&v, "mood", 20).unwrap_or_default(),
         ts: v.get("ts").and_then(|x| x.as_u64()).unwrap_or(file_ts),
+        silent: v.get("silent").and_then(|x| x.as_bool()).unwrap_or(false),
     })
 }
 
@@ -673,6 +675,144 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+// --- Cteni Windows notifikaci -----------------------------------------------
+// Vybrane aplikace (seznam v %APPDATA%\BuddyBay\notify-allow.txt) se prepisou do inboxu,
+// takze se zobrazi stejne jako hlaseni agenta. Prazdny seznam = nic se necte.
+#[cfg(windows)]
+mod notif_listener {
+    use std::collections::HashSet;
+    use std::time::Duration;
+    use windows::UI::Notifications::Management::{UserNotificationListener, UserNotificationListenerAccessStatus};
+    use windows::UI::Notifications::{KnownNotificationBindings, NotificationKinds};
+    use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
+
+    const ALLOW_FILE: &str = "notify-allow.txt";
+    const POLL: Duration = Duration::from_secs(3);
+    const MAX_TEXT: usize = 500;
+    const OWN_APP: &str = "buddybay";
+
+    fn allow_path() -> Option<std::path::PathBuf> {
+        let base = std::env::var("APPDATA").ok()?;
+        let dir = std::path::PathBuf::from(base).join("BuddyBay");
+        std::fs::create_dir_all(&dir).ok()?;
+        Some(dir.join(ALLOW_FILE))
+    }
+
+    /// Nacte seznam povolenych aplikaci (male pismo). Pri prvnim spusteni vytvori prazdny soubor s napovedou.
+    fn allow_list() -> Vec<String> {
+        let Some(path) = allow_path() else { return Vec::new() };
+        if !path.exists() {
+            let _ = std::fs::write(
+                &path,
+                "# Jedna aplikace na radek, presne jak se zobrazuje ve Windows (napr. Discord).\n# Prazdny seznam = BuddyBay nic necte.\n",
+            );
+        }
+        std::fs::read_to_string(&path)
+            .unwrap_or_default()
+            .trim_start_matches('\u{feff}') // BOM z PowerShell 5 (Set-Content -Encoding utf8)
+            .lines()
+            .map(|l| l.trim())
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(|l| l.to_lowercase())
+            .collect()
+    }
+
+    /// Zapise notifikaci do inboxu jako hlaseni (soubor .tmp se pak prejmenuje na .json).
+    fn forward(app: &str, text: &str, id: u32) -> Result<(), String> {
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let body: String = format!("Notifikace z {}: {}", app, text).chars().take(MAX_TEXT).collect();
+        // "silent": BuddyBay nema toast znovu posilat (uzivatel ho uz ma od Windows).
+        let json = serde_json::json!({ "id": format!("notif-{ts}-{id}"), "text": body, "ts": ts, "silent": true });
+        let dir = super::inbox_dir()?;
+        let tmp = dir.join(format!("notif-{ts}-{id}.tmp"));
+        std::fs::write(&tmp, json.to_string()).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, dir.join(format!("notif-{ts}-{id}.json"))).map_err(|e| e.to_string())
+    }
+
+    /// Spusti vlakno, ktere kazdych 3 s kontroluje nove toast notifikace.
+    pub fn start() {
+        std::thread::spawn(|| {
+            unsafe {
+                let _ = RoInitialize(RO_INIT_MULTITHREADED);
+            }
+            let Ok(listener) = UserNotificationListener::Current() else { return };
+            let granted = listener
+                .RequestAccessAsync()
+                .and_then(|op| op.get())
+                .unwrap_or(UserNotificationListenerAccessStatus::Denied);
+            if granted != UserNotificationListenerAccessStatus::Allowed {
+                return;
+            }
+
+            let mut processed: HashSet<u32> = HashSet::new();
+            let mut primed = false;
+            loop {
+                std::thread::sleep(POLL);
+                let allow = allow_list();
+                if allow.is_empty() {
+                    primed = false;
+                    continue;
+                }
+                let Ok(op) = listener.GetNotificationsAsync(NotificationKinds::Toast) else { continue };
+                let Ok(list) = op.get() else { continue };
+                let count = list.Size().unwrap_or(0);
+                let mut present = HashSet::new();
+                for i in 0..count {
+                    let Ok(n) = list.GetAt(i) else { continue };
+                    let Ok(id) = n.Id() else { continue };
+                    present.insert(id);
+                    if processed.contains(&id) {
+                        continue;
+                    }
+                    processed.insert(id);
+                    if !primed {
+                        continue; // notifikace, ktere uz byly na obrazovce pred zapnutim, se neposilaji
+                    }
+                    let app = n
+                        .AppInfo()
+                        .and_then(|a| a.DisplayInfo())
+                        .and_then(|d| d.DisplayName())
+                        .map(|s| s.to_string())
+                        .unwrap_or_default();
+                    let app_lc = app.to_lowercase();
+                    if app_lc.is_empty() || app_lc == OWN_APP || !allow.contains(&app_lc) {
+                        continue;
+                    }
+                    let mut parts: Vec<String> = Vec::new();
+                    if let Ok(notif) = n.Notification() {
+                        if let Ok(visual) = notif.Visual() {
+                            if let Ok(key) = KnownNotificationBindings::ToastGeneric() {
+                                if let Ok(binding) = visual.GetBinding(&key) {
+                                    if let Ok(elems) = binding.GetTextElements() {
+                                        for j in 0..elems.Size().unwrap_or(0) {
+                                            if let Ok(t) = elems.GetAt(j).and_then(|e| e.Text()) {
+                                                let t = t.to_string();
+                                                if !t.trim().is_empty() {
+                                                    parts.push(t);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Vlastni toast BuddyBay (notify_report) by se jinak cyklil zpet do bubliny.
+                    if parts.is_empty() || parts.iter().any(|p| p.starts_with("Notifikace z ")) {
+                        continue;
+                    }
+                    let _ = forward(&app, &parts.join(" – "), id);
+                }
+                processed.retain(|id| present.contains(id));
+                primed = true;
+            }
+        });
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -680,6 +820,8 @@ fn main() {
                 place_top_center(&window)?;
             }
             build_tray(app)?;
+            #[cfg(windows)]
+            notif_listener::start();
             Ok(())
         })
         .plugin(tauri_plugin_notification::init())

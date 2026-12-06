@@ -593,7 +593,7 @@ async function pollInbox() {
     pushChat(buddy.id, "report", m.text, m.ts);
     showReport(buddy, m);
     // Okno bez fokusu (schovane, v jinem okne): ukaz i Windows toast.
-    if (!document.hasFocus()) {
+    if (!document.hasFocus() && !m.silent) {
       invoke("notify_report", { title: buddy.name, body: m.text.slice(0, 200) }).catch(() => {});
     }
   }
