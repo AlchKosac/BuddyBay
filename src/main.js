@@ -1217,6 +1217,7 @@ async function setLanguage(code) {
 // Okno se meni pres capability core:window:allow-set-size.
 const WINDOW_W = 460;
 const EXPANDED_H = 200;
+const BUBBLE_FIT = 104;     // bublina zacina 96 px shora (CSS .bubble top) + mezera
 const SETTINGS_H = 480;
 const COLLAPSED_H = 24;
 const COLLAPSE_DELAY_MS = 1500;
@@ -1279,6 +1280,8 @@ function windowBox() {
   let h = EXPANDED_H;
   if (settingsOpen) { w = Math.max(w, SETTINGS_MIN_W); h = SETTINGS_H; }
   else if (terminalOpen) { w = Math.max(w, CHAT_MIN_W, termW ?? 0); h = termH + TERM_PAD; }
+  // Vysoka bublina (dlouhe hlaseni) se musi vejit do okna, jinak je jeji spodek useknuty.
+  if (!bubble.hidden && !settingsOpen && !terminalOpen) h = Math.max(h, bubble.offsetHeight + BUBBLE_FIT);
   return { w, h, anchor };
 }
 

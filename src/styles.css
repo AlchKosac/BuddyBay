@@ -188,6 +188,8 @@ body {
   left: 70px;
   z-index: 3; /* nad panelem nastaveni (z-index 2), jinak zpravy z nastaveni nejsou videt */
   max-width: 360px;
+  max-height: 240px; /* dlouhe hlaseni se scrolluje, okno se nerozsiri donekonecna */
+  overflow-y: auto;
   padding: 8px 12px;
   font-size: 12px;
   line-height: 1.35;
@@ -361,7 +363,8 @@ html[data-side="right"] #terminal-btn { display: none; }
 
 /* Scrollbar nastaveni (vychozi, skiny ho prepisuji) */
 .settings,
-.chat-log {
+.chat-log,
+.bubble {
   scrollbar-width: thin;
   scrollbar-color: var(--muted) transparent;
 }
