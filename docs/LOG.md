@@ -4,4 +4,4 @@
 - 2026-12-03: `Servo-skull-package.zip` přesunut z kořene do `archive/`.
 - 2026-12-03: kontrola `CLAUDE.md` a `docs/MAP.md` proti kódu: doplněny `build.rs` a `Cargo.lock`, upraven popis souborů peťů v `MAP.md`.
 - 2026-12-07: spike čtení Windows notifikací přes WinRT UserNotificationListener (nebalená aplikace, mimo repo): přístup Allowed, čtení funguje.
-- 2026-12-07: čtení Windows notifikací: vlákno v main.rs předává toasty povolených aplikací (notify-allow.txt) do inboxu, pole silent potlačí toast; ověřeno debug buildem.
+- 2026-12-07: čtení Windows notifikací: vlákno v main.rs předává toasty povolených aplikací (notify.json, nastavení v aplikaci) do inboxu, pole silent potlačí toast; ověřeno debug buildem.

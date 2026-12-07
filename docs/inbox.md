@@ -34,15 +34,22 @@ uloží se do jeho historie a soubor se smaže. Neplatný soubor se přesune do 
 - Soubor je větší než 64 KB → `failed`.
 - Soubor je mladší než 1 s → přeskočí se, dokud se nedopíše.
 - Pole `"silent": true` potlačí Windows toast (používá čtení notifikací, viz níže).
+- Nejvýš 50 souborů za jedno čtení.
+- Stejné `id` se zobrazí jen jednou.
+- Zapisuj do dočasného souboru a teprve pak ho přejmenuj na `*.json`, aby se nečetl rozepsaný.
 
 ## Čtení Windows notifikací
 
 BuddyBay umí přečíst toast notifikace vybraných aplikací a předat je do inboxu jako hlášení
-(text `Notifikace z <aplikace>: …`). Povolené aplikace jsou v souboru
-`%APPDATA%\BuddyBay\notify-allow.txt`, jedna na řádek, přesně jak se zobrazují ve Windows
-(např. `Discord`). Při prvním spuštění se vytvoří prázdný soubor, takže se nic nečte.
-Soubor se čte při každé kontrole, restart není potřeba. Notifikace, které už byly na obrazovce
-v okamžiku, kdy se aplikace začne číst, se nepředávají.
-- Nejvýš 50 souborů za jedno čtení.
-- Stejné `id` se zobrazí jen jednou.
-- Zapisuj do dočasného souboru a teprve pak ho přejmenuj na `*.json`, aby se nečetl rozepsaný.
+(text `Notifikace z <aplikace>: …`, bez Windows toastu přes `"silent": true`).
+Nastavení je v sekci „Notifikace Windows“ v nastavení aplikace. Uloženo je v
+`%APPDATA%\BuddyBay\notify.json`:
+
+```json
+{ "enabled": true, "apps": ["Discord"] }
+```
+
+- Výchozí stav je vypnuto a žádná aplikace se nečte.
+- `apps` jsou názvy přesně tak, jak je ukazují Windows. Porovnání nerozlišuje velikost písmen.
+- Změna se projeví při další kontrole (do 3 s), restart netřeba.
+- Notifikace, které už byly na obrazovce v okamžiku zapnutí, se nepředávají.

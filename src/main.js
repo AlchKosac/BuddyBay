@@ -809,12 +809,27 @@ function toggleDemo() {
 let autostartOn = false;
 const shortcutOn = { desktop: false, startmenu: false };
 
+// Cteni Windows notifikaci (nastaveni se uklada v Rustu do %APPDATA%\BuddyBay\notify.json).
+let notifyCfg = { enabled: false, apps: [] };
+
+async function saveNotify(next) {
+  if (!invoke) { say(t("notify.noRuntime"), 3000); return false; }
+  try {
+    notifyCfg = await invoke("set_notify_config", { config: next });
+    return true;
+  } catch (err) {
+    say(String(err), 4000);
+    return false;
+  }
+}
+
 async function refreshAutostart() {
   if (!invoke) return;
   try {
     autostartOn = await invoke("get_autostart");
     shortcutOn.desktop = await invoke("get_shortcut", { kind: "desktop" });
     shortcutOn.startmenu = await invoke("get_shortcut", { kind: "startmenu" });
+    notifyCfg = await invoke("get_notify_config");
     if (settingsOpen) renderSettings();
   } catch (_) { /* bez zapisu zustane vypnuto */ }
 }
@@ -1120,6 +1135,24 @@ function renderSettings() {
     } },
   });
 
+  const notifyBox = el("input", {
+    type: "checkbox", checked: notifyCfg.enabled, "aria-label": t("notify.enable"),
+    on: { change: async (e) => {
+      const ok = await saveNotify({ enabled: e.target.checked, apps: notifyCfg.apps });
+      if (!ok) { e.target.checked = notifyCfg.enabled; return; }
+      say(notifyCfg.enabled ? t("notify.on") : t("notify.off"), 2500);
+    } },
+  });
+
+  const notifyApps = el("textarea", {
+    rows: 4, value: notifyCfg.apps.join("\n"), placeholder: t("notify.placeholder"), "aria-label": t("notify.apps"),
+    on: { change: async (e) => {
+      const ok = await saveNotify({ enabled: notifyCfg.enabled, apps: e.target.value.split("\n") });
+      if (ok) say(t("notify.saved"), 1500);
+      else e.target.value = notifyCfg.apps.join("\n");
+    } },
+  });
+
   settingsEl.replaceChildren(
     topBar,
     section(t("settings.language"), languageSelect),
@@ -1152,6 +1185,11 @@ function renderSettings() {
     section(t("section.inbox"),
       el("span", { className: "ts", text: t("inbox.hint") }),
       el("span", { className: "ts", text: inboxPathText }),
+    ),
+    section(t("section.notify"),
+      el("label", { className: "check" }, [notifyBox, el("span", { text: t("notify.enable") })]),
+      notifyApps,
+      el("span", { className: "ts", text: t("notify.hint") }),
     ),
     section(t("section.usage"), el("button", {
       type: "button", text: t("usage.open"),

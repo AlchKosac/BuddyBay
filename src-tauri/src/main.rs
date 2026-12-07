@@ -676,8 +676,8 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 }
 
 // --- Cteni Windows notifikaci -----------------------------------------------
-// Vybrane aplikace (seznam v %APPDATA%\BuddyBay\notify-allow.txt) se prepisou do inboxu,
-// takze se zobrazi stejne jako hlaseni agenta. Prazdny seznam = nic se necte.
+// Vybrane aplikace (nastaveni v %APPDATA%\BuddyBay\notify.json) se prepisou do inboxu,
+// takze se zobrazi stejne jako hlaseni agenta. Vypnuto nebo prazdny seznam = nic se necte.
 #[cfg(windows)]
 mod notif_listener {
     use std::collections::HashSet;
@@ -686,35 +686,58 @@ mod notif_listener {
     use windows::UI::Notifications::{KnownNotificationBindings, NotificationKinds};
     use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
 
-    const ALLOW_FILE: &str = "notify-allow.txt";
+    const CONFIG_FILE: &str = "notify.json";
     const POLL: Duration = Duration::from_secs(3);
     const MAX_TEXT: usize = 500;
     const OWN_APP: &str = "buddybay";
 
-    fn allow_path() -> Option<std::path::PathBuf> {
+    #[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
+    pub struct NotifyConfig {
+        #[serde(default)]
+        pub enabled: bool,
+        #[serde(default)]
+        pub apps: Vec<String>,
+    }
+
+    fn config_path() -> Option<std::path::PathBuf> {
         let base = std::env::var("APPDATA").ok()?;
         let dir = std::path::PathBuf::from(base).join("BuddyBay");
         std::fs::create_dir_all(&dir).ok()?;
-        Some(dir.join(ALLOW_FILE))
+        Some(dir.join(CONFIG_FILE))
     }
 
-    /// Nacte seznam povolenych aplikaci (male pismo). Pri prvnim spusteni vytvori prazdny soubor s napovedou.
-    fn allow_list() -> Vec<String> {
-        let Some(path) = allow_path() else { return Vec::new() };
-        if !path.exists() {
-            let _ = std::fs::write(
-                &path,
-                "# Jedna aplikace na radek, presne jak se zobrazuje ve Windows (napr. Discord).\n# Prazdny seznam = BuddyBay nic necte.\n",
-            );
-        }
-        std::fs::read_to_string(&path)
+    /// Nacte nastaveni. Chybi-li soubor nebo je neplatny, plati vychozi (vypnuto, zadne aplikace).
+    pub fn load_config() -> NotifyConfig {
+        config_path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|s| serde_json::from_str(s.trim_start_matches('\u{feff}')).ok())
             .unwrap_or_default()
-            .trim_start_matches('\u{feff}') // BOM z PowerShell 5 (Set-Content -Encoding utf8)
-            .lines()
-            .map(|l| l.trim())
-            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            .map(|l| l.to_lowercase())
-            .collect()
+    }
+
+    /// Ulozi nastaveni. Nazvy aplikaci se oriznou, zbavi prazdnych a duplicitnich radku.
+    fn save_config(cfg: &NotifyConfig) -> Result<(), String> {
+        let path = config_path().ok_or_else(|| "APPDATA neni nastaveno".to_string())?;
+        let mut seen = HashSet::new();
+        let apps: Vec<String> = cfg
+            .apps
+            .iter()
+            .map(|a| a.trim().to_string())
+            .filter(|a| !a.is_empty() && seen.insert(a.to_lowercase()))
+            .collect();
+        let clean = NotifyConfig { enabled: cfg.enabled, apps };
+        let text = serde_json::to_string_pretty(&clean).map_err(|e| e.to_string())?;
+        std::fs::write(path, text).map_err(|e| e.to_string())
+    }
+
+    #[tauri::command]
+    pub fn get_notify_config() -> NotifyConfig {
+        load_config()
+    }
+
+    #[tauri::command]
+    pub fn set_notify_config(config: NotifyConfig) -> Result<NotifyConfig, String> {
+        save_config(&config)?;
+        Ok(load_config())
     }
 
     /// Zapise notifikaci do inboxu jako hlaseni (soubor .tmp se pak prejmenuje na .json).
@@ -751,8 +774,9 @@ mod notif_listener {
             let mut primed = false;
             loop {
                 std::thread::sleep(POLL);
-                let allow = allow_list();
-                if allow.is_empty() {
+                let cfg = load_config();
+                let allow: Vec<String> = cfg.apps.iter().map(|a| a.trim().to_lowercase()).collect();
+                if !cfg.enabled || allow.is_empty() {
                     primed = false;
                     continue;
                 }
@@ -840,7 +864,9 @@ fn main() {
             open_usage_window,
             take_inbox,
             inbox_path,
-            notify_report
+            notify_report,
+            notif_listener::get_notify_config,
+            notif_listener::set_notify_config
         ])
         .run(tauri::generate_context!())
         .expect("chyba pri spusteni BuddyBay");

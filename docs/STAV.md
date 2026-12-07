@@ -11,7 +11,7 @@ Aktualizováno: 7. 12. 2026
 - Kontrola `CLAUDE.md` a `docs/MAP.md` proti kódu (cesty existují, funkce sedí; doplněny `build.rs`, `Cargo.lock`, přesný popis souborů peťů).
 
 ## Rozpracované
-- Čtení Windows notifikací (`notif_listener` v `main.rs`): povolené aplikace (`notify-allow.txt`) se předávají do inboxu jako hlášení buddyho. Ověřeno v debug buildu testovacím toastem (jedno předání, bez smyčky). Neověřeno: nainstalovaná verze, čistý účet (dialog o přístupu), a aplikace s jiným AUMID než PowerShell.
+- Čtení Windows notifikací (`notif_listener` v `main.rs`): povolené aplikace (nastavení v `notify.json`, sekce Notifikace Windows) se předávají do inboxu jako hlášení buddyho. Ověřeno v debug buildu testovacím toastem (jedno předání, bez smyčky). Neověřeno: nainstalovaná verze, čistý účet (dialog o přístupu), a aplikace s jiným AUMID než PowerShell.
 - Otevřené: buddy říká text přesně tak, jak přišel. Přeformulování jeho modelem (stojí tokeny, posílá text do cloudu) zatím není.
 - Otevřené: notifikace z BuddyBay bez `silent` se dál zobrazují jako toast, pokud okno nemá fokus.
 

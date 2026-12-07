@@ -36,7 +36,7 @@ Aktualizováno: 7. 12. 2026
 | Spotřeba | `open_usage_window` | otevře `usage.html` |
 | Inbox | `inbox_dir`, `parse_message`, `take_inbox`, `inbox_path` | čte `%APPDATA%\BuddyBay\inbox` |
 | Toast | `notify_report` | Windows notifikace, volá JS když okno nemá fokus |
-| Čtení notifikací | `notif_listener` (modul, jen Windows), `allow_list`, `forward` | vlákno každé 3 s čte toasty ostatních aplikací z `%APPDATA%\BuddyBay\notify-allow.txt` a povolené předává do inboxu |
+| Čtení notifikací | `notif_listener` (modul, jen Windows), `load_config`, `forward` | vlákno každé 3 s čte toasty ostatních aplikací podle `%APPDATA%\BuddyBay\notify.json` (nastavení v aplikaci) a povolené předává do inboxu |
 | Tray | `build_tray`, `show_main_window` | ikona v oznamovací oblasti s menu |
 | Autostart a zkratky | `get_autostart`, `set_autostart`, `get_shortcut`, `set_shortcut` | registr HKCU a zástupci |
 | Aktualizace | `check_update` | updater z GitHub `latest.json` |
