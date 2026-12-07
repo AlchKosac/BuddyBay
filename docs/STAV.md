@@ -4,6 +4,7 @@ Aktualizováno: 7. 12. 2026
 
 ## Hotovo
 - Vydána verze 0.1.4 (commit `ceba8f0`) s instalátorem, zipem a `latest.json`.
+- Verze 0.1.5 v kódu (číslo v `Cargo.toml` a `tauri.conf.json`), zatím nevydaná. Přepínač notifikací je až v ní. Odkazy ve `README.md` stále míří na 0.1.4 a je třeba je změnit při vydání.
 - Hlášení od agentů přes inbox (`docs/inbox.md`), bublina a záznam v chatu buddyho.
 - Windows toast při hlášení, když okno nemá fokus (`notify_report`).
 - Ikona v oznamovací oblasti: Zobrazit, Skrýt, Spotřeba tokenů, Ukončit.
