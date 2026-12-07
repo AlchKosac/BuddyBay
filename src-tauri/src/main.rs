@@ -600,6 +600,12 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
     }
 }
 
+/// Verze aplikace z Cargo.toml (zobrazuje se v nastaveni).
+#[tauri::command]
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
 /// Ukonci aplikaci (ostrov zmizi).
 #[tauri::command]
 fn quit_app(app: tauri::AppHandle) {
@@ -859,6 +865,7 @@ fn main() {
             get_shortcut,
             set_shortcut,
             quit_app,
+            app_version,
             check_update,
             place_island,
             open_usage_window,

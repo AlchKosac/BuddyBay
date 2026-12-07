@@ -811,6 +811,7 @@ const shortcutOn = { desktop: false, startmenu: false };
 
 // Cteni Windows notifikaci (nastaveni se uklada v Rustu do %APPDATA%\BuddyBay\notify.json).
 let notifyCfg = { enabled: false, apps: [] };
+let appVersion = "";
 
 async function saveNotify(next) {
   if (!invoke) { say(t("notify.noRuntime"), 3000); return false; }
@@ -830,6 +831,7 @@ async function refreshAutostart() {
     shortcutOn.desktop = await invoke("get_shortcut", { kind: "desktop" });
     shortcutOn.startmenu = await invoke("get_shortcut", { kind: "startmenu" });
     notifyCfg = await invoke("get_notify_config");
+    appVersion = await invoke("app_version");
     if (settingsOpen) renderSettings();
   } catch (_) { /* bez zapisu zustane vypnuto */ }
 }
@@ -1200,6 +1202,7 @@ function renderSettings() {
     })),
     section(t("section.demo"), demoBtn),
     section(t("section.buddies"), ...buddies.map(buddyCard), addBtn),
+    el("span", { className: "ts", text: t("app.version", { version: appVersion || "?" }) }),
   );
 }
 

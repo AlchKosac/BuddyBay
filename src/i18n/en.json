@@ -1,5 +1,6 @@
 {
   "app.name": "BuddyBay",
+  "app.version": "Version {version}",
   "grip.title": "Hover to expand",
   "grip.aria": "Expand the island",
   "buddies.aria": "Active buddies",
