@@ -187,7 +187,9 @@ body {
   top: 96px;
   left: 70px;
   z-index: 3; /* nad panelem nastaveni (z-index 2), jinak zpravy z nastaveni nejsou videt */
-  max-width: 360px;
+  /* Sirka podle obsahu, ne podle sirky ostrova (ta byva uzka a text by se lamal do nudle). */
+  width: max-content;
+  max-width: 400px;
   max-height: 240px; /* dlouhe hlaseni se scrolluje, okno se nerozsiri donekonecna */
   overflow-y: auto;
   padding: 8px 12px;
@@ -507,8 +509,8 @@ html[data-side="left"] .buddies,
 html[data-side="right"] .buddies { flex-direction: column; }
 
 /* Bublina vedle listy (ne pod ni). Pole pro text je u svisleho docku v chatu. */
-html[data-side="left"] .bubble { left: 130px; top: 40px; max-width: 300px; }
-html[data-side="right"] .bubble { left: auto; right: 130px; top: 40px; max-width: 300px; }
+html[data-side="left"] .bubble { left: 130px; top: 40px; max-width: 340px; }
+html[data-side="right"] .bubble { left: auto; right: 130px; top: 40px; max-width: 340px; }
 /* Nastaveni vedle listy, ne pres ni: lista zustava videt. */
 html[data-side="left"] .settings { top: 0; left: 130px; right: auto; width: 440px; }
 html[data-side="right"] .settings { top: 0; right: 130px; left: auto; width: 440px; }
