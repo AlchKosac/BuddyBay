@@ -6,3 +6,4 @@
 - 2026-12-07: spike čtení Windows notifikací přes WinRT UserNotificationListener (nebalená aplikace, mimo repo): přístup Allowed, čtení funguje.
 - 2026-12-07: čtení Windows notifikací: vlákno v main.rs předává toasty povolených aplikací (notify.json, nastavení v aplikaci) do inboxu, pole silent potlačí toast; ověřeno debug buildem.
 - 2026-12-08: zvýšeno číslo verze na 0.1.5 (Cargo.toml, tauri.conf.json, Cargo.lock); README a vydání zatím ne.
+- 2026-12-14: vydána verze 0.1.6 (Cargo.toml, tauri.conf.json, README, GitHub release v0.1.6 s instalátorem, zipem a latest.json).
