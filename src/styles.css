@@ -57,15 +57,15 @@ body {
   pointer-events: none;
 }
 
-/* Uchyt pro rozbaleni: jen mala zona nahore, ne cele okno.
+/* Uchyt pro rozbaleni: jen zona kolem cary (ne cele okno ani pas nad carou).
    Vidi se jen ve sbalenem stavu; hover na nej ostrov rozbali. */
 .grip {
   display: none;
   position: absolute;
-  top: 0;
+  top: 4px;
   left: 50%;
   width: 96px;
-  height: 16px;
+  height: 8px;
   margin-left: -48px;
   cursor: pointer;
   z-index: 3;
@@ -74,7 +74,7 @@ body {
 .grip::after {
   content: "";
   position: absolute;
-  top: 6px;
+  top: 2px;
   left: 50%;
   width: 56px;
   height: 4px;
@@ -473,8 +473,8 @@ html[data-side="bottom"] .island {
 html[data-side="bottom"] .bubble { top: auto; bottom: 96px; }
 /* Nastaveni se otevre nad listu, takze lista (a utok na ni) zustava videt. */
 html[data-side="bottom"] .settings { top: auto; bottom: 84px; }
-html[data-side="bottom"] .grip { top: auto; bottom: 0; }
-html[data-side="bottom"] .grip::after { top: auto; bottom: 6px; }
+html[data-side="bottom"] .grip { top: auto; bottom: 4px; }
+html[data-side="bottom"] .grip::after { top: auto; bottom: 2px; }
 html[data-side="bottom"] .island.collapsed .bar,
 html[data-side="bottom"] .island.collapsed .bubble { transform: translateY(80%); }
 
@@ -518,21 +518,21 @@ html[data-side="right"] .settings { top: 0; right: 130px; left: auto; width: 440
 html[data-side="left"] .grip,
 html[data-side="right"] .grip {
   top: 50%;
-  left: 0;
-  width: 16px;
+  left: 4px;
+  width: 8px;
   height: 96px;
   margin: -48px 0 0 0;
 }
-html[data-side="right"] .grip { left: auto; right: 0; }
+html[data-side="right"] .grip { left: auto; right: 4px; }
 html[data-side="left"] .grip::after,
 html[data-side="right"] .grip::after {
   top: 50%;
-  left: 6px;
+  left: 2px;
   width: 4px;
   height: 56px;
   margin: -28px 0 0 0;
 }
-html[data-side="right"] .grip::after { left: auto; right: 6px; }
+html[data-side="right"] .grip::after { left: auto; right: 2px; }
 
 html[data-side="left"] .island.collapsed .bar,
 html[data-side="left"] .island.collapsed .bubble { transform: translateX(-80%) translateY(0); }

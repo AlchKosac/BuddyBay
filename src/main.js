@@ -1224,6 +1224,7 @@ const BUBBLE_FIT = 104;     // bublina zacina 96 px shora (CSS .bubble top) + me
 const SETTINGS_H = 480;
 const COLLAPSED_H = 24;
 const COLLAPSE_DELAY_MS = 1500;
+const GRIP_DWELL_MS = 350;  // kurzor musi u cary zustat, jinak jen projel
 
 const island = document.getElementById("island");
 const appWindow = window.__TAURI__?.window?.getCurrentWindow?.() ?? null;
@@ -1462,11 +1463,14 @@ settingsBtn.addEventListener("click", toggleSettings);
 
 const grip = document.getElementById("grip");
 
-// Rozbaleni jen z male zony (uchytu), ne z celeho sbaleneho okna.
+// Rozbaleni jen z male zony (uchytu), ne z celeho sbaleneho okna, a jen po chvili pobytu.
+let gripTimer = null;
 grip.addEventListener("mouseenter", () => {
   clearTimeout(collapseTimer);
-  setCollapsed(false);
+  clearTimeout(gripTimer);
+  gripTimer = setTimeout(() => setCollapsed(false), GRIP_DWELL_MS);
 });
+grip.addEventListener("mouseleave", () => clearTimeout(gripTimer));
 grip.addEventListener("click", () => setCollapsed(false));
 
 // Kdyz je ostrov rozbaleny, kurzor uvnitr ho drzi otevreny.
