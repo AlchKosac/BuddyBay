@@ -1,6 +1,6 @@
 # Mapa kódu
 
-Aktualizováno: 7. 12. 2026
+Aktualizováno: 21. 12. 2026
 
 ## Složky a soubory
 
@@ -9,6 +9,8 @@ Aktualizováno: 7. 12. 2026
 | `README.md` | anglický popis, odkazy na releases, build |
 | `docs/README.cs.md` | český popis |
 | `docs/inbox.md` | formát hlášení od agentů (složka inboxu) |
+| `docs/claude-code.md` | hlášení ze sessions Claude Code (hook) a přehled sessions |
+| `tools/claude-hook.mjs` | hook pro Claude Code, zapisuje do inboxu; testy v `tools/claude-hook.test.mjs` |
 | `assets/` | logo (`logo.png`, `logo-256.png`) a screenshoty pro README |
 | `archive/` | lokální archiv, např. `archive/Servo-skull-package.zip`, gitem ignorován (viz CLAUDE.md) |
 | `src-tauri/Cargo.toml` | Rust závislosti a verze (tauri, tray-icon, notification, updater) |
@@ -17,7 +19,8 @@ Aktualizováno: 7. 12. 2026
 | `src-tauri/Cargo.lock` | zamčené verze závislostí, aktualizuje se sám při buildu |
 | `src-tauri/capabilities/default.json` | oprávnění hlavního okna |
 | `src-tauri/icons/` | ikony pro okno, tray a installer |
-| `src-tauri/src/main.rs` | celý backend (viz tabulka níže) |
+| `src-tauri/src/main.rs` | backend kromě přehledu sessions (viz tabulka níže) |
+| `src-tauri/src/sessions.rs` | přehled Claude Code sessions z přepisů (`claude_sessions`) |
 | `src/index.html` | jediná stránka ostrova (bar, nastavení, chat) |
 | `src/main.js` | veškerá logika frontendu (viz tabulka níže) |
 | `src/styles.css` | základní vzhled, dock, chat, nastavení |
@@ -34,7 +37,7 @@ Aktualizováno: 7. 12. 2026
 | Seznam modelů | `list_models` | |
 | Okno a dock | `place_top_center`, `place_island` | pozice podle pracovní plochy monitoru (nad lištou) |
 | Spotřeba | `open_usage_window` | otevře `usage.html` |
-| Inbox | `inbox_dir`, `parse_message`, `take_inbox`, `inbox_path` | čte `%APPDATA%\BuddyBay\inbox` |
+| Inbox | `inbox_dir`, `home_inbox_dir`, `parse_message`, `take_inbox`, `take_from`, `inbox_path` | čte `%USERPROFILE%\.buddybay\inbox` a `%APPDATA%\BuddyBay\inbox` |
 | Toast | `notify_report` | Windows notifikace, volá JS když okno nemá fokus |
 | Čtení notifikací | `notif_listener` (modul, jen Windows), `load_config`, `forward` | vlákno každé 3 s čte toasty ostatních aplikací podle `%APPDATA%\BuddyBay\notify.json` (nastavení v aplikaci) a povolené předává do inboxu |
 | Tray | `build_tray`, `show_main_window` | ikona v oznamovací oblasti s menu |
@@ -52,6 +55,7 @@ Aktualizováno: 7. 12. 2026
 | Chat | `renderChat`, `openChat`, `onBuddyClick`, `pushChat` | |
 | Spotřeba | `USAGE_KEY`, `loadUsage`, `recordUsage` | localStorage `buddybay.usage` |
 | Inbox | `pollInbox`, `startInbox`, `showReport` | toast přes `notify_report` |
+| Přehled sessions | `isSessionsQuery`, `showSessions` | `/sessions`, otázka nebo pravý klik; bez volání modelu |
 | Umístění | `PLACEMENTS`, `windowBox`, `applySize`, `setPlacement`, `placementPicker` | top, bottom, left, right |
 | Ostrov | `revealIsland` | zobrazení a auto-hide |
 

@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod sessions;
+
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -349,6 +351,8 @@ fn place_island(
 // --- Inbox: hlaseni od agenta ------------------------------------------------
 // Soubory JSON ve %APPDATA%\BuddyBay\inbox. Aplikace je cte, overi, zobrazi a smaze.
 // Neplatne soubory skonci v podsloze "failed". Format je v docs\inbox.md.
+// Druhy inbox je v %USERPROFILE%\.buddybay: programy z balicku MSIX (napr. desktopova aplikace
+// Claude) maji zapisy do %APPDATA% presmerovane do soukrome kopie a BuddyBay by je nevidel.
 const INBOX_MAX_FILES: usize = 50;
 const INBOX_MAX_BYTES: u64 = 64 * 1024;
 const INBOX_MIN_AGE_MS: u128 = 1000; // mladsi soubor muze byt jeste rozepsany
@@ -356,6 +360,13 @@ const INBOX_MIN_AGE_MS: u128 = 1000; // mladsi soubor muze byt jeste rozepsany
 fn inbox_dir() -> Result<std::path::PathBuf, String> {
     let base = std::env::var("APPDATA").map_err(|_| "APPDATA neni nastaveno".to_string())?;
     let dir = std::path::PathBuf::from(base).join("BuddyBay").join("inbox");
+    std::fs::create_dir_all(dir.join("failed")).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+fn home_inbox_dir() -> Result<std::path::PathBuf, String> {
+    let base = std::env::var("USERPROFILE").map_err(|_| "USERPROFILE neni nastaveno".to_string())?;
+    let dir = std::path::PathBuf::from(base).join(".buddybay").join("inbox");
     std::fs::create_dir_all(dir.join("failed")).map_err(|e| e.to_string())?;
     Ok(dir)
 }
@@ -398,11 +409,19 @@ fn move_to_failed(path: &std::path::Path) {
     }
 }
 
-/// Precte a zpracuje zpravy z inboxu. Platne se smazou, neplatne jdou do "failed".
+/// Precte a zpracuje zpravy z obou inboxu. Platne se smazou, neplatne jdou do "failed".
 #[tauri::command]
 fn take_inbox() -> Result<Vec<InboxMessage>, String> {
-    let dir = inbox_dir()?;
-    let mut entries: Vec<std::fs::DirEntry> = std::fs::read_dir(&dir)
+    let mut out = Vec::new();
+    // Chyba jedne slozky nesmi zahodit zpravy uz vyzvednute z druhe.
+    for dir in [inbox_dir(), home_inbox_dir()].into_iter().flatten() {
+        out.extend(take_from(&dir).unwrap_or_default());
+    }
+    Ok(out)
+}
+
+fn take_from(dir: &std::path::Path) -> Result<Vec<InboxMessage>, String> {
+    let mut entries: Vec<std::fs::DirEntry> = std::fs::read_dir(dir)
         .map_err(|e| e.to_string())?
         .filter_map(|e| e.ok())
         .filter(|e| e.path().extension().map(|x| x == "json").unwrap_or(false))
@@ -451,7 +470,7 @@ fn take_inbox() -> Result<Vec<InboxMessage>, String> {
 /// Cesta k inboxu (pro zobrazeni v nastaveni a pro agenta).
 #[tauri::command]
 fn inbox_path() -> Result<String, String> {
-    Ok(inbox_dir()?.display().to_string())
+    Ok(home_inbox_dir()?.display().to_string())
 }
 
 const AUTOSTART_NAME: &str = "BuddyBay";
@@ -872,9 +891,29 @@ fn main() {
             take_inbox,
             inbox_path,
             notify_report,
+            sessions::claude_sessions,
             notif_listener::get_notify_config,
             notif_listener::set_notify_config
         ])
         .run(tauri::generate_context!())
         .expect("chyba pri spusteni BuddyBay");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn takes_valid_messages_and_moves_broken_ones() {
+        let dir = std::env::temp_dir().join(format!("bb-inbox-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("failed")).unwrap();
+        std::fs::write(dir.join("a.json"), r#"{"text":"ahoj","mood":"happy"}"#).unwrap();
+        std::fs::write(dir.join("b.json"), "{").unwrap();
+        assert!(take_from(&dir).unwrap().is_empty(), "cerstve soubory se jeste nectou");
+        std::thread::sleep(Duration::from_millis(1100));
+        let msgs = take_from(&dir).unwrap();
+        assert_eq!((msgs.len(), msgs[0].text.as_str(), msgs[0].id.as_str()), (1, "ahoj", "a"));
+        assert!(dir.join("failed").join("b.json").exists() && !dir.join("a.json").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

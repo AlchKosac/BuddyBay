@@ -10,7 +10,7 @@ Windows aplikace (Tauri 2, WebView2) jako plovoucí ostrov nahoře uprostřed ob
 - Kontrola Rust kódu bez spuštění: `cargo check --manifest-path src-tauri/Cargo.toml`
 - Vývojové spuštění: `cargo tauri dev` (tauri-cli, ze složky projektu)
 - Release instalátor: `cargo tauri build`. Vyžaduje proměnnou prostředí `TAURI_SIGNING_PRIVATE_KEY` s obsahem souboru `C:\Users\kosac\.tauri\buddybay.key`. Obsah souboru nikam nepiš.
-- Test: projekt nemá automatické testy.
+- Test: `node --test tools/` a `cargo test --release --manifest-path src-tauri/Cargo.toml`. Frontend testy nemá.
 
 ## Nepohodlné detaily
 - Frontend nemá build krok. Soubory v `src/` načítá Tauri přímo (`withGlobalTauri`).
@@ -18,7 +18,7 @@ Windows aplikace (Tauri 2, WebView2) jako plovoucí ostrov nahoře uprostřed ob
 - Verze se mění na třech místech: `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` a odkazy v `README.md`. `src-tauri/Cargo.lock` se aktualizuje sám při buildu.
 - `src-tauri/target/` a `src-tauri/gen/` jsou generované. Ignoruj je.
 - `archive/` je lokální archiv (zatím `archive/Servo-skull-package.zip`). Git ho ignoruje a není to zdrojový kód.
-- Hlášení od agentů chodí přes složku `%APPDATA%\BuddyBay\inbox`. Formát je v `docs/inbox.md`.
+- Hlášení od agentů chodí přes složku `%USERPROFILE%\.buddybay\inbox` (starší `%APPDATA%\BuddyBay\inbox` funguje dál). Formát je v `docs/inbox.md`.
 - Okno spotřeby tokenů `src/usage.html` čte `localStorage` hlavního okna (stejný origin).
 - Aktualizace jsou podepsané. Klíč nikam nekopíruj ani neměň, jinak nebudou fungovat aktualizace pro nainstalované verze.
 

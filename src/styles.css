@@ -192,6 +192,7 @@ body {
   max-width: 400px;
   max-height: 240px; /* dlouhe hlaseni se scrolluje, okno se nerozsiri donekonecna */
   overflow-y: auto;
+  white-space: pre-line; /* prehled sessions ma vic radku */
   padding: 8px 12px;
   font-size: 12px;
   line-height: 1.35;

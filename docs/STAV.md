@@ -1,8 +1,9 @@
 # Stav práce
 
-Aktualizováno: 14. 12. 2026
+Aktualizováno: 21. 12. 2026
 
 ## Hotovo
+- Vydána verze 0.1.7 (hlášení ze sessions Claude Code, přehled sessions, inbox v `~\.buddybay`).
 - Vydána verze 0.1.6 s instalátorem, zipem a `latest.json` (zúžená spouštěcí zóna ostrůvku s prodlevou 350 ms, šířka bubliny podle obsahu až 400 px).
 - Vydána verze 0.1.5 (přepínač notifikací Windows v nastavení, zobrazení verze v nastavení).
 - Vydána verze 0.1.4 (commit `ceba8f0`) s instalátorem, zipem a `latest.json`.
@@ -13,6 +14,7 @@ Aktualizováno: 14. 12. 2026
 - Kontrola `CLAUDE.md` a `docs/MAP.md` proti kódu (cesty existují, funkce sedí; doplněny `build.rs`, `Cargo.lock`, přesný popis souborů peťů).
 
 ## Rozpracované
+- Hlášení z Claude Code a přehled sessions (vydáno v 0.1.7, popis v `docs/claude-code.md`). Neověřeno: hook spuštěný skutečnou session a obojí v nainstalované aplikaci.
 - Čtení Windows notifikací (`notif_listener` v `main.rs`): povolené aplikace (nastavení v `notify.json`, sekce Notifikace Windows) se předávají do inboxu jako hlášení buddyho. Ověřeno v debug buildu testovacím toastem (jedno předání, bez smyčky). Neověřeno: nainstalovaná verze, čistý účet (dialog o přístupu), a aplikace s jiným AUMID než PowerShell.
 - Otevřené: buddy říká text přesně tak, jak přišel. Přeformulování jeho modelem (stojí tokeny, posílá text do cloudu) zatím není.
 - Otevřené: notifikace z BuddyBay bez `silent` se dál zobrazují jako toast, pokud okno nemá fokus.
@@ -26,6 +28,6 @@ Aktualizováno: 14. 12. 2026
 
 ## Otevřené otázky (čeká na majitele)
 - Co dělat se souborem `Servo-skull-package.zip` v kořeni (ponechat, přesunout, smazat).
-- Hooky z Claude Code do inboxu (notifikace o dokončené session) a e-mail: chceš to?
+- Hlášení e-mailem: chceš to?
 - Admin klíč Anthropic pro přehled nákladů organizace.
 - Relay nebo jiná cesta pro agenty na jiném PC.

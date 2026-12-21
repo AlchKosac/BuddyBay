@@ -3,10 +3,13 @@
 Agent nebo skript zapíše soubor `*.json` do složky:
 
 ```
-%APPDATA%\BuddyBay\inbox
+%USERPROFILE%\.buddybay\inbox
 ```
 
-BuddyBay složku každé 2 s zkontroluje. Platný soubor se zobrazí jako bublina u buddyho,
+Funguje i starší `%APPDATA%\BuddyBay\inbox` (do verze 0.1.6 jediná). Programy z balíčku MSIX, třeba desktopová aplikace
+Claude, ale mají zápisy do `%APPDATA%` přesměrované do soukromé kopie, takže by je BuddyBay neviděla.
+
+BuddyBay obě složky každé 2 s zkontroluje. Platný soubor se zobrazí jako bublina u buddyho,
 uloží se do jeho historie a soubor se smaže. Neplatný soubor se přesune do podsložky `failed`.
 
 ## Formát

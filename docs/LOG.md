@@ -7,3 +7,4 @@
 - 2026-12-07: čtení Windows notifikací: vlákno v main.rs předává toasty povolených aplikací (notify.json, nastavení v aplikaci) do inboxu, pole silent potlačí toast; ověřeno debug buildem.
 - 2026-12-08: zvýšeno číslo verze na 0.1.5 (Cargo.toml, tauri.conf.json, Cargo.lock); README a vydání zatím ne.
 - 2026-12-14: vydána verze 0.1.6 (Cargo.toml, tauri.conf.json, README, GitHub release v0.1.6 s instalátorem, zipem a latest.json).
+- 2026-12-21: hook pro hlášení z Claude Code sessions, druhý inbox v `~\.buddybay` (kvůli přesměrování MSIX), přehled sessions v buddym; vydáno jako 0.1.7.

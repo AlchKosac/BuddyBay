@@ -646,6 +646,50 @@ function onBuddyClick(id) {
 document.getElementById("chat-close").addEventListener("click", () => (isVertical() ? closeChat() : toggleTerminal()));
 terminalBtn.addEventListener("click", toggleTerminal);
 
+// --- Prehled Claude Code sessions ----------------------------------------------
+// Cisla pocita Rust z prepisu na disku, model se nevola (zadne tokeny).
+const SESSIONS_SHOWN = 8;
+
+/** Prikaz /sessions, nebo kratka otazka na stav sessions. */
+function isSessionsQuery(text) {
+  if (/^\/sessions?$/i.test(text)) return true;
+  return text.length <= 80 && /\bsession/i.test(text)
+    && /kolik|velk|kontext|token|rotov|přehled|jsou na tom|how (big|large|many|are)|context|rotat|overview/i.test(text);
+}
+
+function shortCount(n) {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M`;
+  return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+}
+
+async function showSessions(id = selectedId) {
+  const buddy = findBuddy(id);
+  if (!buddy) return;
+  if (!invoke) { say(t("chat.noRuntime"), 6000); return; }
+  setPetState("running", buddy.id);
+  say(t("sessions.counting"), 120000);
+  let text, role = "agent", mood = "waving";
+  try {
+    const list = await invoke("claude_sessions");
+    const big = list.filter((s) => s.rotate).length;
+    const rows = list.slice(0, SESSIONS_SHOWN).map((s) => t("sessions.row", {
+      name: [s.project, s.title || s.id.slice(0, 8)].filter(Boolean).join(" / "),
+      context: shortCount(s.context), read: shortCount(s.cacheRead), out: shortCount(s.output),
+    }) + (s.rotate ? ` ${t("sessions.rotate")}` : ""));
+    text = list.length === 0 ? t("sessions.none")
+      : [t("sessions.head", { count: list.length, big }), ...rows].join("\n");
+  } catch (err) {
+    text = t("chat.error", { name: buddy.name, error: err });
+    role = "error";
+    mood = "failed";
+  }
+  setPetState(mood, buddy.id);
+  revealIsland();
+  say(text, 20000);
+  pushChat(buddy.id, role, text);
+  setTimeout(() => setPetState("idle", buddy.id), 6000);
+}
+
 // --- Vstup a volani agenta ---------------------------------------------------
 const form = document.getElementById("prompt");
 const input = document.getElementById("prompt-input");
@@ -658,6 +702,7 @@ form.addEventListener("submit", async (e) => {
   if (!text || !buddy) return;
   input.value = "";
   pushChat(buddy.id, "user", text);
+  if (isSessionsQuery(text)) { showSessions(buddy.id); return; }
 
   if (!invoke) {
     setPetState("failed", buddy.id);
@@ -1307,6 +1352,7 @@ function openMenu() {
   const items = [
     [t("settings.open"), toggleSettings],
     ...(isVertical() ? [] : [[t("terminal.toggle"), toggleTerminal]]),
+    [t("menu.sessions"), () => showSessions()],
     [buddyOnly() ? t("menu.showBar") : t("menu.buddyOnly"), () => setBuddyOnly(!buddyOnly())],
   ];
   menuEl.replaceChildren(...items.map(([label, fn]) => el("button", {
