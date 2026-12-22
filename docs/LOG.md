@@ -8,3 +8,5 @@
 - 2026-12-08: zvýšeno číslo verze na 0.1.5 (Cargo.toml, tauri.conf.json, Cargo.lock); README a vydání zatím ne.
 - 2026-12-14: vydána verze 0.1.6 (Cargo.toml, tauri.conf.json, README, GitHub release v0.1.6 s instalátorem, zipem a latest.json).
 - 2026-12-21: hook pro hlášení z Claude Code sessions, druhý inbox v `~\.buddybay` (kvůli přesměrování MSIX), přehled sessions v buddym; vydáno jako 0.1.7.
+- 2026-12-22: klikací bublina (podržení najetím, klik otevře historii, hlášení čeká); vydáno jako 0.1.8.
+- 2026-12-22: předčítání hlášení hlasem z Windows (hned nebo tlačítkem v bublině, výška hlasu u buddyho); vydáno jako 0.1.8.

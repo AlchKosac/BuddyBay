@@ -1,6 +1,6 @@
 # Mapa kódu
 
-Aktualizováno: 21. 12. 2026
+Aktualizováno: 22. 12. 2026
 
 ## Složky a soubory
 
@@ -55,6 +55,8 @@ Aktualizováno: 21. 12. 2026
 | Chat | `renderChat`, `openChat`, `onBuddyClick`, `pushChat` | |
 | Spotřeba | `USAGE_KEY`, `loadUsage`, `recordUsage` | localStorage `buddybay.usage` |
 | Inbox | `pollInbox`, `startInbox`, `showReport` | toast přes `notify_report` |
+| Bublina | `say`, `hideBubble`, `openHistory`, `heldReport` | najetí ji podrží, klik otevře historii, nové hlášení počká |
+| Hlas | `VOICE_KEY`, `VOICE_MODES`, `speak`, `speakButton`, `pickVoice`, `voiceSettings` | hlasy z Windows přes `speechSynthesis`, jen místní; výška hlasu je u buddyho (`pitch`) |
 | Přehled sessions | `isSessionsQuery`, `showSessions` | `/sessions`, otázka nebo pravý klik; bez volání modelu |
 | Umístění | `PLACEMENTS`, `windowBox`, `applySize`, `setPlacement`, `placementPicker` | top, bottom, left, right |
 | Ostrov | `revealIsland` | zobrazení a auto-hide |

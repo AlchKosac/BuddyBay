@@ -203,6 +203,22 @@ body {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
 }
 
+.speak-btn {
+  float: right;
+  margin: -2px -4px 2px 8px;
+  padding: 2px 6px;
+  font-size: 13px;
+  line-height: 1;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--island-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.speak-btn:hover { border-color: var(--accent); }
+.bubble.clickable { cursor: pointer; }
+.bubble.clickable:hover { border-color: var(--accent); }
+
 .bubble[hidden] {
   display: none;
 }

@@ -222,6 +222,11 @@ function clampScale(v) {
   return Number.isFinite(n) ? Math.min(BUDDY_SCALE_MAX, Math.max(BUDDY_SCALE_MIN, n)) : BUDDY_SCALE_DEFAULT;
 }
 
+function numOr(v, min, max, fallback) {
+  const n = Number(v);
+  return v != null && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
 function makeBuddy(name) {
   nextBuddyNumber += 1;
   return {
@@ -231,13 +236,14 @@ function makeBuddy(name) {
     connection: { ...defaultConnection("ollama"), systemPrompt: BUDDY_PROMPT_DEFAULT },
     active: true,
     scale: BUDDY_SCALE_DEFAULT,
+    pitch: 1,
   };
 }
 
 function defaultBuddies() {
   return [
-    { id: "b1", petId: "servo-skull", name: "Servo", connection: { ...defaultConnection("ollama"), systemPrompt: BUDDY_PROMPT_DEFAULT }, active: true, scale: BUDDY_SCALE_DEFAULT },
-    { id: "b2", petId: "pacman", name: "Pac-Man", connection: { ...defaultConnection("ollama"), systemPrompt: BUDDY_PROMPT_DEFAULT }, active: true, scale: BUDDY_SCALE_DEFAULT },
+    { id: "b1", petId: "servo-skull", name: "Servo", connection: { ...defaultConnection("ollama"), systemPrompt: BUDDY_PROMPT_DEFAULT }, active: true, scale: BUDDY_SCALE_DEFAULT, pitch: 1 },
+    { id: "b2", petId: "pacman", name: "Pac-Man", connection: { ...defaultConnection("ollama"), systemPrompt: BUDDY_PROMPT_DEFAULT }, active: true, scale: BUDDY_SCALE_DEFAULT, pitch: 1 },
   ];
 }
 
@@ -252,6 +258,7 @@ function loadBuddies() {
         connection: sanitizeConnection(b.connection, b.provider),
         active: b.active !== false,
         scale: clampScale(b.scale),
+        pitch: numOr(b.pitch, 0.5, 1.5, 1),
       }));
     }
   } catch (_) { /* spatne ulozena data -> vychozi */ }
@@ -472,13 +479,202 @@ function selectBuddy(id) {
 
 // --- Bublina ------------------------------------------------------------------
 const bubble = document.getElementById("bubble");
+const BUBBLE_LEAVE_MS = 3000; // jak dlouho bublina zustane po odjeti mysi
 let bubbleTimer = null;
-function say(text, ms = 4000) {
-  bubble.textContent = text;
-  bubble.hidden = false;
-  applySize();
+let bubbleBuddyId = null;     // buddy, jehoz historii otevre klik; null = na bublinu nejde kliknout
+let heldReport = null;        // hlaseni, ktere prislo, kdyz uzivatel cetl jine
+
+function hideBubble() {
   clearTimeout(bubbleTimer);
-  bubbleTimer = setTimeout(() => { bubble.hidden = true; applySize(); }, ms);
+  bubble.hidden = true;
+  applySize();
+}
+
+function hideBubbleIn(ms) {
+  clearTimeout(bubbleTimer);
+  bubbleTimer = setTimeout(hideBubble, ms);
+}
+
+function bubbleHovered() { return !bubble.hidden && bubble.matches(":hover"); }
+
+/** Ukaze bublinu. S buddyId jde na ni kliknout (otevre jeho historii); speech = text pro tlacitko cteni. */
+function say(text, ms = 4000, buddyId = null, speech = "") {
+  bubble.replaceChildren(...(speech && canSpeak() ? [speakButton(speech, buddyId)] : []), document.createTextNode(text));
+  bubble.scrollTop = 0;
+  bubble.hidden = false;
+  bubbleBuddyId = buddyId;
+  bubble.classList.toggle("clickable", buddyId !== null);
+  bubble.title = buddyId !== null ? t("bubble.open") : "";
+  applySize();
+  // Pod kurzorem se neschova; odpocet spusti az odjeti mysi.
+  if (bubbleHovered()) clearTimeout(bubbleTimer); else hideBubbleIn(ms);
+}
+
+bubble.addEventListener("mouseenter", () => clearTimeout(bubbleTimer));
+bubble.addEventListener("mouseleave", () => {
+  if (bubble.hidden) return;
+  if (heldReport) {
+    const { text, buddyId, speech } = heldReport;
+    heldReport = null;
+    revealIsland();
+    say(text, REPORT_MS, buddyId, speech);
+  } else hideBubbleIn(BUBBLE_LEAVE_MS);
+});
+bubble.addEventListener("click", () => {
+  stopSpeaking();
+  if (bubbleBuddyId === null || String(window.getSelection())) return; // oznacovani textu neni klik
+  heldReport = null; // je v historii
+  hideBubble();
+  openHistory(bubbleBuddyId);
+});
+
+// --- Hlas ---------------------------------------------------------------------
+// Cte hlasy vestavene ve Windows (speechSynthesis). Zadna AI, zadna sit.
+const VOICE_KEY = "buddybay.voice";
+const VOICE_MODES = ["off", "auto", "click"]; // vypnuto, cist hned, cist tlacitkem v bubline
+const SPEAK_MAX = 300; // delsi text se utne, cely je v historii
+
+function loadVoice() {
+  let v = {};
+  try { v = JSON.parse(storageGet(VOICE_KEY) ?? "{}") ?? {}; } catch (_) { /* vychozi */ }
+  return {
+    mode: VOICE_MODES.includes(v.mode) ? v.mode : "off",
+    replies: v.replies === true,
+    name: typeof v.name === "string" ? v.name : "",   // prazdne = podle jazyka aplikace
+    volume: numOr(v.volume, 0, 1, 0.8),
+    rate: numOr(v.rate, 0.6, 1.8, 1),
+  };
+}
+
+let voiceCfg = loadVoice();
+
+function saveVoice(change) {
+  voiceCfg = { ...voiceCfg, ...change };
+  storageSet(VOICE_KEY, JSON.stringify(voiceCfg));
+  if (voiceCfg.mode === "off") stopSpeaking();
+}
+
+/** Jen mistni hlasy: vzdalene by posilaly text na internet. */
+function localVoices() {
+  return (window.speechSynthesis?.getVoices() ?? []).filter((v) => v.localService);
+}
+
+function pickVoice() {
+  const voices = localVoices();
+  return voices.find((v) => v.name === voiceCfg.name)
+    ?? voices.find((v) => v.lang.toLowerCase().startsWith(lang)) ?? null;
+}
+
+/** Text pro cteni: bez kodu, odkazu, znacek a emoji. */
+function speakable(text) {
+  const clean = String(text)
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, t("voice.link"))
+    .replace(/[*_`#>|]+/g, " ")
+    .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, "")
+    .replace(/\s\/\s/g, ", ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (clean.length <= SPEAK_MAX) return clean;
+  return clean.slice(0, SPEAK_MAX).replace(/\s+\S*$/, "");
+}
+
+function stopSpeaking() { window.speechSynthesis?.cancel(); }
+
+function canSpeak() { return voiceCfg.mode !== "off" && pickVoice() !== null; }
+
+/** Tlacitko v bubline: precte text, behem cteni ho zastavi. */
+function speakButton(text, buddyId) {
+  return el("button", {
+    type: "button", className: "speak-btn", text: "🔊", title: t("voice.read"), "aria-label": t("voice.read"),
+    on: { click: (e) => {
+      e.stopPropagation(); // klik na bublinu by otevrel historii
+      const reading = window.speechSynthesis.speaking;
+      stopSpeaking();
+      if (!reading) speak(text, findBuddy(buddyId));
+    } },
+  });
+}
+
+function markSpeaking(on) {
+  const btn = bubble.querySelector(".speak-btn");
+  if (btn) btn.textContent = on ? "⏹" : "🔊";
+}
+
+/** Precte text hlasem buddyho; vic textu se cte za sebou. */
+function speak(text, buddy) {
+  const voice = pickVoice();
+  const clean = speakable(text);
+  if (!voice || !clean) return false;
+  const u = new SpeechSynthesisUtterance(clean);
+  u.voice = voice;
+  u.lang = voice.lang;
+  u.volume = voiceCfg.volume;
+  u.rate = voiceCfg.rate;
+  u.pitch = buddy?.pitch ?? 1;
+  u.addEventListener("start", () => markSpeaking(true));
+  for (const ev of ["end", "error"]) u.addEventListener(ev, () => markSpeaking(false));
+  window.speechSynthesis.speak(u);
+  return true;
+}
+
+// Seznam hlasu se nacita az po startu.
+window.speechSynthesis?.addEventListener("voiceschanged", () => { if (settingsOpen) renderSettings(); });
+localVoices();
+
+/** Ukazka hlasu; funguje i pred zapnutim. */
+function testVoice(buddy) {
+  stopSpeaking();
+  speak(t("voice.sample", { name: buddy?.name ?? "BuddyBay" }), buddy);
+}
+
+/** Obsah sekce Hlas v nastaveni. */
+function voiceSettings() {
+  const modeSelect = el("select", {
+    "aria-label": t("section.voice"),
+    on: { change: (e) => { saveVoice({ mode: e.target.value }); renderSettings(); } },
+  }, VOICE_MODES.map((m) => el("option", { value: m, text: t(`voice.mode.${m}`), selected: voiceCfg.mode === m })));
+  const replies = el("label", { className: "check" }, [
+    el("input", {
+      type: "checkbox", checked: voiceCfg.replies, "aria-label": t("voice.replies"),
+      on: { change: (e) => saveVoice({ replies: e.target.checked }) },
+    }),
+    el("span", { text: t("voice.replies") }),
+  ]);
+  const slider = (key, label, min, max) => {
+    const value = el("span", { text: `${Math.round(voiceCfg[key] * 100)} %` });
+    return el("div", { className: "settings-row-inline" }, [
+      el("span", { className: "row-label", text: label }),
+      el("input", {
+        type: "range", min: String(min), max: String(max), step: "0.05", value: String(voiceCfg[key]), "aria-label": label,
+        on: { input: (e) => {
+          saveVoice({ [key]: Number(e.target.value) });
+          value.textContent = `${Math.round(voiceCfg[key] * 100)} %`;
+        } },
+      }),
+      value,
+    ]);
+  };
+  const select = el("select", {
+    "aria-label": t("voice.voice"),
+    on: { change: (e) => { saveVoice({ name: e.target.value }); renderSettings(); } },
+  }, [
+    el("option", { value: "", text: t("voice.auto"), selected: !voiceCfg.name }),
+    ...localVoices().map((v) => el("option", { value: v.name, text: v.name, selected: v.name === voiceCfg.name })),
+  ]);
+  const test = el("button", {
+    type: "button", text: t("voice.test"), disabled: !pickVoice(),
+    on: { click: () => testVoice(findBuddy(selectedId)) },
+  });
+  return [
+    modeSelect,
+    ...(voiceCfg.mode === "auto" ? [replies] : []),
+    el("div", { className: "settings-row-inline" }, [select, test]),
+    slider("volume", t("voice.volume"), 0, 1),
+    slider("rate", t("voice.rate"), 0.6, 1.8),
+    el("span", { className: "ts", text: pickVoice() ? t("voice.hint") : t("voice.missing") }),
+  ];
 }
 
 // --- Chat (vysune se vedle buddy po kliku na nej) -----------------------------
@@ -543,6 +739,7 @@ function timeLabel(ts) {
 const REPORTS_KEY = "buddybay.reports";
 const SEEN_KEY = "buddybay.inboxSeen";
 const INBOX_POLL_MS = 2000;
+const REPORT_MS = 12000;   // jak dlouho je hlaseni v bubline
 const REPORTS_MAX = 200;
 const SEEN_MAX = 300;
 
@@ -573,7 +770,10 @@ function showReport(buddy, m) {
   const mood = PETS[buddy.petId].states[m.mood] ? m.mood : "waving";
   revealIsland();
   setPetState(mood, buddy.id);
-  say(`${buddy.name}: ${m.text}`, 12000);
+  const text = `${buddy.name}: ${m.text}`;
+  if (bubbleHovered()) heldReport = { text, buddyId: buddy.id, speech: m.text };
+  else say(text, REPORT_MS, buddy.id, m.text);
+  if (voiceCfg.mode === "auto") speak(m.text, buddy);
   setTimeout(() => setPetState("idle", buddy.id), 8000);
 }
 
@@ -635,6 +835,14 @@ function toggleTerminal() {
   applySize();
 }
 
+/** Otevre historii zprav buddyho (vodorovne terminal, svisle cely chat). */
+function openHistory(id) {
+  selectBuddy(id);
+  if (isVertical()) { openChat(id); return; }
+  if (chatOpen && chatBuddyId !== id) openChat(id);
+  if (terminalOpen) renderChat(); else toggleTerminal();
+}
+
 /** Klik na buddy otevre pole pro text; druhy klik na stejneho buddy ho zavre. */
 function onBuddyClick(id) {
   if (chatOpen && chatBuddyId === id) { closeChat(); return; }
@@ -685,7 +893,7 @@ async function showSessions(id = selectedId) {
   }
   setPetState(mood, buddy.id);
   revealIsland();
-  say(text, 20000);
+  say(text, 20000, buddy.id);
   pushChat(buddy.id, role, text);
   setTimeout(() => setPetState("idle", buddy.id), 6000);
 }
@@ -730,14 +938,15 @@ form.addEventListener("submit", async (e) => {
       breatheFire(buddy.id, 1400, false);
     }
     revealIsland();
-    say(t("chat.reply", { name: buddy.name, text: reply }), 15000);
+    say(t("chat.reply", { name: buddy.name, text: reply }), 15000, buddy.id, reply);
+    if (voiceCfg.mode === "auto" && voiceCfg.replies) speak(reply, buddy);
     pushChat(buddy.id, "agent", reply);
     setTimeout(() => setPetState("idle", buddy.id), 6000);
     return;
   } catch (err) {
     setPetState("failed", buddy.id);
     revealIsland();
-    say(t("chat.error", { name: buddy.name, error: err }), 8000);
+    say(t("chat.error", { name: buddy.name, error: err }), 8000, buddy.id);
     pushChat(buddy.id, "error", String(err));
   }
   setTimeout(() => setPetState("idle", buddy.id), 3000);
@@ -1013,6 +1222,15 @@ function buddyCard(b) {
     on: { click: () => { b.scale = BUDDY_SCALE_DEFAULT; saveBuddies(); renderBar(); renderSettings(); } },
   });
 
+  const pitchSlider = el("input", {
+    type: "range", min: "0.5", max: "1.5", step: "0.05", value: String(b.pitch), "aria-label": `${t("voice.pitch")} ${b.name}`,
+    on: { input: (e) => { b.pitch = Number(e.target.value); saveBuddies(); } },
+  });
+  const pitchBtn = el("button", {
+    type: "button", text: "▶", title: t("voice.test"), "aria-label": `${t("voice.test")} ${b.name}`, disabled: !pickVoice(),
+    on: { click: () => testVoice(b) },
+  });
+
   const promptBtn = el("button", {
     type: "button", text: t("buddy.prompt"), title: t("buddy.promptTitle", { name: b.name }),
     on: { click: () => { promptEditorId = b.id; renderSettings(); } },
@@ -1022,6 +1240,9 @@ function buddyCard(b) {
     el("div", { className: "settings-row" }, [activeBox, nameInput, petSelect, removeBtn]),
     el("div", { className: "settings-row-inline" }, [
       el("span", { className: "row-label", text: t("buddy.size") }), sizeSlider, sizeValue, resetBtn, promptBtn,
+    ]),
+    el("div", { className: "settings-row-inline" }, [
+      el("span", { className: "row-label", text: t("voice.pitch") }), pitchSlider, pitchBtn,
     ]),
     el("details", { className: "conn-details" }, [el("summary", { text: t("buddy.connection") }), connection]),
   ]);
@@ -1238,6 +1459,7 @@ function renderSettings() {
       notifyApps,
       el("span", { className: "ts", text: t("notify.hint") }),
     ),
+    section(t("section.voice"), ...voiceSettings()),
     section(t("section.usage"), el("button", {
       type: "button", text: t("usage.open"),
       on: { click: () => {
