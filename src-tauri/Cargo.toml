@@ -1,6 +1,6 @@
 [package]
 name = "buddybay"
-version = "0.1.8"
+version = "0.1.9"
 description = "BuddyBay - plovouci ostrov pro AI agenty a jejich mazlicky"
 edition = "2021"
 
