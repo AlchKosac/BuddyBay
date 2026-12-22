@@ -1553,11 +1553,14 @@ function windowBox() {
   else if (terminalOpen) { w = Math.max(w, CHAT_MIN_W, termW ?? 0); h = termH + TERM_PAD; }
   // Vysoka bublina (dlouhe hlaseni) se musi vejit do okna, jinak je jeji spodek useknuty.
   if (!bubble.hidden && !settingsOpen && !terminalOpen) h = Math.max(h, bubble.offsetHeight + BUBBLE_FIT);
+  // Nabidka ma ruzny pocet polozek a zacina az pod listou (u docku dole nad ni).
+  if (menuOpen) h = Math.max(h, menuEl.offsetHeight + (parseFloat(menuEl.style.top) || parseFloat(menuEl.style.bottom) || 0) + MENU_PAD);
   return { w, h, anchor };
 }
 
 // --- Nabidka na pravy klik (nahrazuje vychozi nabidku prohlizece) -------------
 const MENU_MIN_W = 200;
+const MENU_PAD = 16;      // misto pro stin pod nabidkou
 const menuEl = el("div", { className: "ctx-menu", role: "menu" });
 menuEl.hidden = true;
 island.appendChild(menuEl);
@@ -1585,7 +1588,10 @@ function openMenu() {
   const side = currentSide();
   menuEl.style.top = menuEl.style.bottom = "";
   if (side === "top") menuEl.style.top = `${bar.offsetTop + bar.offsetHeight + 6}px`;
-  if (side === "bottom") menuEl.style.bottom = `${island.offsetHeight - bar.offsetTop + 6}px`;
+  if (side === "bottom") {
+    menuEl.style.top = "auto"; // jinak plati i top z CSS a nabidka se smackne
+    menuEl.style.bottom = `${island.offsetHeight - bar.offsetTop + 6}px`;
+  }
   setCollapsed(false);
   menuOpen = true;
   menuEl.hidden = false;

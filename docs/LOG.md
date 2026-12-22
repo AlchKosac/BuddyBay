@@ -10,3 +10,4 @@
 - 2026-12-21: hook pro hlášení z Claude Code sessions, druhý inbox v `~\.buddybay` (kvůli přesměrování MSIX), přehled sessions v buddym; vydáno jako 0.1.7.
 - 2026-12-22: klikací bublina (podržení najetím, klik otevře historii, hlášení čeká); vydáno jako 0.1.8.
 - 2026-12-22: předčítání hlášení hlasem z Windows (hned nebo tlačítkem v bublině, výška hlasu u buddyho); vydáno jako 0.1.8.
+- 2026-12-22: oprava oříznuté nabídky na pravý klik (výška okna podle nabídky, smáčknutá nabídka u docku dole); vydáno jako 0.1.9.
