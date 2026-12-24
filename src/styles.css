@@ -190,7 +190,7 @@ body {
   /* Sirka podle obsahu, ne podle sirky ostrova (ta byva uzka a text by se lamal do nudle). */
   width: max-content;
   max-width: 400px;
-  max-height: 240px; /* dlouhe hlaseni se scrolluje, okno se nerozsiri donekonecna */
+  max-height: 340px; /* dlouhe hlaseni se scrolluje, okno se nerozsiri donekonecna */
   overflow-y: auto;
   white-space: pre-line; /* prehled sessions ma vic radku */
   padding: 8px 12px;
@@ -627,10 +627,10 @@ html[data-side="right"] .island.collapsed .bubble { transform: translateX(80%) t
 .chat {
   position: absolute;
   top: 96px;
-  left: 0;
-  right: 0;
+  left: calc(-1 * var(--term-left, 0px));
+  right: calc(100% - var(--term-w, 100%));
   /* Velikost terminalu se meni tazenim okraje (promenne nastavuje main.js). */
-  width: var(--term-w, auto);
+  width: auto;
   height: var(--term-h, 236px);
   box-sizing: border-box;
   display: flex;
@@ -653,6 +653,10 @@ html[data-side="right"] .island.collapsed .bubble { transform: translateX(80%) t
 }
 .chat-title {
   margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
 }
@@ -676,11 +680,47 @@ html[data-side="right"] .island.collapsed .bubble { transform: translateX(80%) t
 .msg.user { align-self: flex-end; background: rgba(127, 127, 140, 0.22); }
 .msg.agent { align-self: flex-start; background: rgba(127, 127, 140, 0.12); }
 .msg.error { align-self: flex-start; color: #ff6b6b; }
+.chat-filter { display: flex; gap: 2px; flex: none; }
+.chat-filter button {
+  padding: 3px 7px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.chat-filter button:hover { color: var(--text); }
+.chat-filter button.active { color: var(--text); background: rgba(127, 127, 140, 0.28); }
+
+/* Prehled sessions: tabulka v bubline i v historii. */
+.sess { white-space: normal; font-size: 12px; }
+.sess-head { color: var(--muted); font-size: 11px; }
+.sess-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 5px 12px;
+  align-items: center;
+  margin: 6px 0 2px;
+}
+.sess-col { font-size: 10px; color: var(--muted); }
+.sess-col:not(:first-child), .sess .num { text-align: right; font-variant-numeric: tabular-nums; }
+.sess-name { min-width: 0; }
+.sess-name b, .sess-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sess-name small { font-size: 10px; margin-top: 2px; color: var(--muted); }
+.sess-rotate { margin-right: 5px; padding: 0 5px; color: #fff; background: #c62828; border-radius: 6px; }
+.sess .hot { font-weight: 700; color: #ff6b6b; }
+.bubble .sess { width: 370px; }
+.msg:has(.sess) { align-self: stretch; max-width: none; }
+
+.msg.queued { opacity: 0.55; }
 .msg.divider { align-self: center; font-size: 11px; color: var(--muted); }
 .chat > .prompt { flex: none; display: block; width: auto; }
 
 /* Vodorovne: panely maji aspon tolik, aby byl chat i nastaveni citelny, i kdyz je lista uzka. */
-.chat { min-width: 360px; }
+.chat { min-width: calc(360px + var(--term-left, 0px)); }
+html:not([data-side="left"]):not([data-side="right"]) .island { left: calc(var(--term-left, 0px) * var(--ui-scale, 1)); }
 .settings { min-width: 440px; }
 html[data-side="left"] .chat,
 html[data-side="right"] .chat { min-width: 0; }
@@ -744,11 +784,25 @@ html[data-side="right"] .ctx-menu { top: 40px; left: auto; right: 110px; }
 .chat-resize-x { position: absolute; z-index: 4; touch-action: none; }
 .chat-resize-y { left: 8px; right: 8px; bottom: -3px; height: 9px; cursor: ns-resize; }
 html[data-side="bottom"] .chat-resize-y { bottom: auto; top: -3px; }
-.chat-resize-x { top: 8px; bottom: 8px; right: -2px; width: 9px; cursor: ew-resize; }
+.chat-resize-x { top: 44px; bottom: 8px; right: 0; width: 9px; cursor: ew-resize; }
+.chat-resize-l { right: auto; left: 0; }
 html[data-side="left"] .chat-resize-y,
 html[data-side="right"] .chat-resize-y,
-html[data-side="left"] .chat-resize-x,
-html[data-side="right"] .chat-resize-x { display: none; }
+html[data-side="left"] .chat-resize-l,
+html[data-side="right"] .chat-resize-x:not(.chat-resize-l) { display: none; }
+.chat-resize-x::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 3px;
+  height: 32px;
+  margin-top: -16px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0.6;
+}
+.chat-resize-x:hover::after { background: var(--accent); opacity: 1; }
 
 /* Sbaleny ostrov schova i terminal. Odpoved je v historii, bublina by ji jen zakryvala. */
 .island.collapsed .chat { display: none; }
@@ -757,8 +811,8 @@ html[data-side="left"] .island.chat-open .bubble,
 html[data-side="right"] .island.chat-open .bubble { display: none; }
 
 /* Svisle: chat vedle listy (130 px od okraje), na celou vysku. */
-html[data-side="left"] .chat { top: 0; bottom: 0; left: 130px; right: auto; width: 340px; height: auto; }
-html[data-side="right"] .chat { top: 0; bottom: 0; right: 130px; left: auto; width: 340px; height: auto; }
+html[data-side="left"] .chat { top: 0; bottom: 0; left: 130px; right: auto; width: var(--side-w, 340px); height: auto; }
+html[data-side="right"] .chat { top: 0; bottom: 0; right: 130px; left: auto; width: var(--side-w, 340px); height: auto; }
 
 /* Hlaseni od agenta v historii chatu. */
 .msg.report { align-self: flex-start; background: rgba(242, 184, 75, 0.16); }

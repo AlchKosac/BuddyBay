@@ -334,6 +334,7 @@ fn place_island(
     width: f64,
     height: f64,
     anchor_width: Option<f64>,
+    left_width: Option<f64>, // o kolik panel presahuje listu doleva (nahore a dole)
 ) -> Result<(), String> {
     let monitor = window
         .current_monitor()
@@ -346,13 +347,14 @@ fn place_island(
     // Nahore a dole se vystredi sirka listy (bez vysunuteho pole pro text), ne cele okno,
     // takze se pole roztahne doprava a lista zustane na miste.
     let a = (anchor_width.unwrap_or(width) * scale).round() as i32;
+    let l = (left_width.unwrap_or(0.0) * scale).round() as i32;
     let (wx, wy) = (wa.position.x, wa.position.y);
     let (ww, wh) = (wa.size.width as i32, wa.size.height as i32);
     let (x, y) = match side.as_str() {
-        "bottom" => (wx + (ww - a) / 2, wy + wh - h),
+        "bottom" => (wx + (ww - a) / 2 - l, wy + wh - h),
         "left" => (wx, wy + (wh - h) / 2),
         "right" => (wx + ww - w, wy + (wh - h) / 2),
-        _ => (wx + (ww - a) / 2, wy),
+        _ => (wx + (ww - a) / 2 - l, wy),
     };
     window
         .set_position(PhysicalPosition::new(x, y))

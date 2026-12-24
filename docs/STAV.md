@@ -3,6 +3,7 @@
 Aktualizováno: 24. 12. 2026
 
 ## Hotovo
+- Vydána verze 0.1.14 (fronta zpráv chatu, filtr historie, šířka do stran, tabulka sessions, čas u zpráv).
 - Vydána verze 0.1.13 (paměť chatu, „Začít znovu“).
 - Vydána verze 0.1.12 (položka „Otevřít Tripo“ v nabídce).
 - Vydána verze 0.1.11 (upozornění na novou verzi, číslo čekajících sessions).
@@ -20,6 +21,7 @@ Aktualizováno: 24. 12. 2026
 - Kontrola `CLAUDE.md` a `docs/MAP.md` proti kódu (cesty existují, funkce sedí; doplněny `build.rs`, `Cargo.lock`, přesný popis souborů peťů).
 
 ## Rozpracované
+- Neověřeno ve skutečném okně: tažení levého okraje historie (vydáno v 0.1.14).
 - Neověřeno se skutečným modelem: paměť chatu (vydáno v 0.1.13).
 - Neověřeno v běžící aplikaci: upozornění na novou verzi a číslo čekajících sessions (vydáno v 0.1.11).
 - Tripo: zůstatek Studia nemá dokumentované API (API platforma má `GET /v3/account/balance`, ale účtuje se odděleně). Neděláno.

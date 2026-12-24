@@ -56,6 +56,10 @@ Aktualizováno: 24. 12. 2026
 |---|---|---|
 | Pety | `PETS` | stavy a řádky spritesheetu |
 | Připojení buddyho | `sanitizeConnection`, `BUDDY_PROMPT_DEFAULT` | |
+| Fronta zpráv chatu | `runPrompts`, `askBuddy`, `waitingPrompts` | každý buddy odpovídá po jedné, další zpráva zná předchozí odpověď |
+| Filtr historie | `setChatFilter`, `kindOf`, `reportKind` | chat, sessions (zdroj `claude-`), oznámení |
+| Šířka historie | `startTermResize`, `termW`, `termLeft`, `sideW` | tažení za oba kraje; vlevo se posune i okno (`leftWidth` v `place_island`) |
+| Přehled sessions | `showSessions`, `sessionsTable` | tabulka v bublině i v historii |
 | Paměť chatu | `memoryOf`, `memoryMessages`, `remember`, `newChat` | posledních 10 dvojic, nejvýš 6000 znaků, jen v paměti; jiný server = nový rozhovor |
 | Chat | `renderChat`, `openChat`, `onBuddyClick`, `pushChat` | |
 | Spotřeba | `USAGE_KEY`, `loadUsage`, `recordUsage` | localStorage `buddybay.usage` |

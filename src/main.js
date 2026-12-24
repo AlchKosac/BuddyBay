@@ -513,7 +513,7 @@ function bubbleHovered() { return !bubble.hidden && bubble.matches(":hover"); }
 function say(text, ms = 4000, buddyId = null, speech = "", action = null) {
   bubble.replaceChildren(
     ...(speech && canSpeak() ? [speakButton(speech, buddyId)] : []),
-    document.createTextNode(text),
+    typeof text === "string" ? document.createTextNode(text) : text,
     ...(action ? [el("button", {
       type: "button", className: "bubble-action", text: action.label,
       on: { click: (e) => { e.stopPropagation(); action.run(); } },
@@ -522,6 +522,7 @@ function say(text, ms = 4000, buddyId = null, speech = "", action = null) {
   bubble.scrollTop = 0;
   bubble.hidden = false;
   bubbleSince = Date.now();
+  replyUntil = 0;
   bubbleBuddyId = buddyId;
   bubble.classList.toggle("clickable", buddyId !== null);
   bubble.title = buddyId !== null ? t("bubble.open") : "";
@@ -737,14 +738,17 @@ function remember(memory, user, assistant) {
   if (!assistant.trim()) return;
   memory.turns.push({ user: user.slice(0, MEMORY_ITEM_CHARS), assistant: assistant.slice(-MEMORY_ITEM_CHARS) });
   memory.turns = memory.turns.slice(-MEMORY_TURNS);
-  newChatBtn.hidden = !hasMemory(logBuddyId());
+  newChatBtn.hidden = !canStartOver(logBuddyId());
 }
 
-function hasMemory(id) { return (chatMemory[id]?.turns.length ?? 0) > 0; }
+function canStartOver(id) {
+  return (chatMemory[id]?.turns.length ?? 0) > 0 || (waitingPrompts[id]?.length ?? 0) > 0;
+}
 
-/** Buddy zapomene rozhovor; vypis v historii zustane, jen se oddeli carou. */
+/** Buddy zapomene rozhovor a zahodi cekajici zpravy; vypis v historii zustane, jen se oddeli carou. */
 function newChat(id = logBuddyId()) {
-  if (!hasMemory(id)) return;
+  if (!canStartOver(id)) return;
+  waitingPrompts[id]?.splice(0);
   delete chatMemory[id]; // odpoved, ktera jeste bezi, se zapise do stareho objektu a zmizi s nim
   pushChat(id, "divider", t("chat.newDone"));
   renderChat();
@@ -755,15 +759,54 @@ newChatBtn.addEventListener("click", () => newChat());
 
 function logBuddyId() { return chatBuddyId ?? selectedId; }
 
+// Filtr historie: rozhovor s modelem, hlaseni ze sessions a ostatni oznameni (Windows, jine programy).
+const FILTER_KEY = "buddybay.chatFilter";
+const FILTERS = ["all", "chat", "sessions", "notice"];
+const chatFilterEl = document.getElementById("chat-filter");
+let chatFilter = FILTERS.includes(storageGet(FILTER_KEY)) ? storageGet(FILTER_KEY) : "all";
+
+function reportKind(source) { return String(source || "").startsWith("claude-") ? "sessions" : "notice"; }
+
+function kindOf(m) {
+  if (m.kind) return m.kind;
+  if (m.role !== "report") return "chat";
+  // Hlaseni ulozena starsi verzi druh nemaji, pozna se podle vety z claude-hook.mjs.
+  return /: (hotovo|čeká na |potřebuje tě|done|waiting|needs)/.test(m.text) ? "sessions" : "notice";
+}
+
+function setChatFilter(next) {
+  chatFilter = next;
+  storageSet(FILTER_KEY, next);
+  renderChat();
+}
+
+/** Aby nova zprava nezustala schovana za filtrem. */
+function showKind(kind) {
+  if (chatFilter !== "all" && chatFilter !== kind) setChatFilter("all");
+}
+
 function renderChat() {
   const id = logBuddyId();
   const buddy = findBuddy(id);
   chatTitleEl.textContent = buddy ? buddy.name : "";
-  newChatBtn.hidden = !hasMemory(id);
-  const items = chatHistory[id] ?? [];
+  newChatBtn.hidden = !canStartOver(id);
+  chatFilterEl.replaceChildren(...FILTERS.map((f) => el("button", {
+    type: "button", className: f === chatFilter ? "active" : "", text: t(`filter.${f}`),
+    "aria-pressed": String(f === chatFilter), on: { click: () => setChatFilter(f) },
+  })));
+  const shown = (kind) => chatFilter === "all" || chatFilter === kind;
+  const items = (chatHistory[id] ?? []).filter((m) => shown(kindOf(m)));
+  const queued = shown("chat") ? waitingPrompts[id] ?? [] : [];
+  if (items.length + queued.length === 0) {
+    chatLogEl.replaceChildren(el("div", { className: "msg divider", text: t("filter.empty") }));
+    return;
+  }
   chatLogEl.replaceChildren(...items.map((m) => el("div", { className: `msg ${m.role}` }, [
     ...(m.ts ? [el("span", { className: "msg-time", text: timeLabel(m.ts) })] : []),
-    document.createTextNode(m.text),
+    m.sessions ? sessionsTable(m.sessions) : document.createTextNode(m.text),
+  ])), ...queued.map((text) => el("div", { className: "msg user queued" }, [
+    el("span", { className: "msg-time", text: t("chat.queued") }),
+    document.createTextNode(text),
   ])));
   chatLogEl.scrollTop = chatLogEl.scrollHeight;
 }
@@ -777,9 +820,10 @@ function syncChat() {
   if (!chatEl.hidden) renderChat();
 }
 
-function pushChat(id, role, text, ts = null) {
-  (chatHistory[id] ??= []).push({ role, text, ts });
-  if (role === "report") saveReport(id, text, ts);
+function pushChat(id, role, text, ts = null, extra = {}) {
+  const time = ts ?? Date.now();
+  (chatHistory[id] ??= []).push({ role, text, ts: time, ...extra });
+  if (role === "report") saveReport(id, text, time, extra.kind);
   if (!chatEl.hidden && logBuddyId() === id) renderChat();
 }
 
@@ -807,16 +851,16 @@ function loadList(key) {
   try { return JSON.parse(storageGet(key) ?? "[]") ?? []; } catch (_) { return []; }
 }
 
-function saveReport(buddyId, text, ts) {
+function saveReport(buddyId, text, ts, kind) {
   const list = loadList(REPORTS_KEY);
-  list.push({ buddyId, text, ts });
+  list.push({ buddyId, text, ts, kind });
   storageSet(REPORTS_KEY, JSON.stringify(list.slice(-REPORTS_MAX)));
 }
 
 /** Pri startu nacte ulozena hlaseni do historie chatu. */
 function loadReportsIntoChat() {
   for (const r of loadList(REPORTS_KEY)) {
-    (chatHistory[r.buddyId] ??= []).push({ role: "report", text: r.text, ts: r.ts });
+    (chatHistory[r.buddyId] ??= []).push({ role: "report", text: r.text, ts: r.ts, kind: r.kind });
   }
 }
 
@@ -924,7 +968,7 @@ async function pollInbox() {
     seen.push(m.id);
     const buddy = findBuddyByName(m.buddy) ?? activeBuddies()[0] ?? null;
     if (!buddy) continue;
-    pushChat(buddy.id, "report", m.text, m.ts);
+    pushChat(buddy.id, "report", m.text, m.ts, { kind: reportKind(m.source) });
     addReport(reportQueue, { buddyId: buddy.id, text: m.text, mood: m.mood, source: m.source, waiting: m.waiting === true });
     // Okno bez fokusu (schovane, v jinem okne): ukaz i Windows toast.
     if (!quiet && !document.hasFocus() && !m.silent) {
@@ -1048,6 +1092,8 @@ function toggleTerminal() {
 /** Otevre historii zprav buddyho (vodorovne terminal, svisle cely chat). */
 function openHistory(id) {
   selectBuddy(id);
+  const last = chatHistory[id]?.at(-1);
+  if (last) showKind(kindOf(last));
   if (isVertical()) { openChat(id); return; }
   if (chatOpen && chatBuddyId !== id) openChat(id);
   if (terminalOpen) renderChat(); else toggleTerminal();
@@ -1080,22 +1126,45 @@ function shortCount(n) {
   return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
 }
 
+/** Tabulka sessions do bubliny i do historie. */
+function sessionsTable(list) {
+  const big = list.filter((s) => s.rotate).length;
+  const cell = (n, className = "") => el("span", { className: `num ${className}`, text: shortCount(n) });
+  const rows = list.slice(0, SESSIONS_SHOWN).flatMap((s) => {
+    const title = s.title || s.id.slice(0, 8);
+    return [
+      el("div", { className: "sess-name", title: [s.project, title].filter(Boolean).join(" / ") }, [
+        el("b", { text: title }),
+        el("small", {}, [
+          ...(s.rotate ? [el("span", { className: "sess-rotate", text: t("sessions.rotate") })] : []),
+          document.createTextNode([s.project, s.modified ? timeLabel(s.modified) : ""].filter(Boolean).join(" · ")),
+        ]),
+      ]),
+      cell(s.context, s.rotate ? "hot" : ""), cell(s.cacheRead), cell(s.output),
+    ];
+  });
+  const more = list.length - SESSIONS_SHOWN;
+  return el("div", { className: "sess" }, [
+    el("div", { className: "sess-head", text: t("sessions.head", { count: list.length, big }) }),
+    el("div", { className: "sess-grid" }, [
+      ...["name", "context", "read", "out"].map((c) => el("span", { className: "sess-col", text: t(`sessions.col.${c}`) })),
+      ...rows,
+    ]),
+    ...(more > 0 ? [el("div", { className: "sess-head", text: t("summary.more", { count: more }) })] : []),
+  ]);
+}
+
 async function showSessions(id = selectedId) {
   const buddy = findBuddy(id);
   if (!buddy) return;
   if (!invoke) { say(t("chat.noRuntime"), 6000); return; }
   setPetState("running", buddy.id);
   say(t("sessions.counting"), 120000);
-  let text, role = "agent", mood = "waving";
+  let text, sessions = null, role = "agent", mood = "waving";
   try {
     const list = await invoke("claude_sessions");
-    const big = list.filter((s) => s.rotate).length;
-    const rows = list.slice(0, SESSIONS_SHOWN).map((s) => t("sessions.row", {
-      name: [s.project, s.title || s.id.slice(0, 8)].filter(Boolean).join(" / "),
-      context: shortCount(s.context), read: shortCount(s.cacheRead), out: shortCount(s.output),
-    }) + (s.rotate ? ` ${t("sessions.rotate")}` : ""));
-    text = list.length === 0 ? t("sessions.none")
-      : [t("sessions.head", { count: list.length, big }), ...rows].join("\n");
+    if (list.length) sessions = list;
+    text = t("sessions.none");
   } catch (err) {
     text = t("chat.error", { name: buddy.name, error: err });
     role = "error";
@@ -1103,8 +1172,8 @@ async function showSessions(id = selectedId) {
   }
   setPetState(mood, buddy.id);
   revealIsland();
-  say(text, 20000, buddy.id);
-  pushChat(buddy.id, role, text);
+  say(sessions ? sessionsTable(sessions) : text, 20000, buddy.id);
+  pushChat(buddy.id, role, text, null, { kind: "sessions", sessions });
   setTimeout(() => setPetState("idle", buddy.id), 6000);
 }
 
@@ -1113,23 +1182,69 @@ const form = document.getElementById("prompt");
 const input = document.getElementById("prompt-input");
 const invoke = window.__TAURI__?.core?.invoke ?? null;
 
-form.addEventListener("submit", async (e) => {
+// Zpravy odchazeji po jedne pro kazdeho buddy, aby dalsi uz znala predchozi odpoved.
+const waitingPrompts = {};       // buddyId -> [text]; ukazuji se dole v historii jako cekajici
+const busyBuddies = new Set();
+let replyUntil = 0;              // do kdy ma na precteni narok odpoved, ktera je prave v bubline
+
+form.addEventListener("submit", (e) => {
   e.preventDefault();
   const text = input.value.trim();
   const buddy = findBuddy(selectedId);
   if (!text || !buddy) return;
   input.value = "";
-  pushChat(buddy.id, "user", text);
-  if (isSessionsQuery(text)) { showSessions(buddy.id); return; }
+  if (isSessionsQuery(text)) {
+    showKind("sessions");
+    pushChat(buddy.id, "user", text, null, { kind: "sessions" });
+    showSessions(buddy.id);
+    return;
+  }
+  showKind("chat");
 
   if (!invoke) {
+    pushChat(buddy.id, "user", text);
     setPetState("failed", buddy.id);
     say(t("chat.noRuntime"), 6000);
     return;
   }
+  (waitingPrompts[buddy.id] ??= []).push(text);
+  if (busyBuddies.has(buddy.id)) renderChat(); else runPrompts(buddy.id);
+});
 
+async function runPrompts(id) {
+  busyBuddies.add(id);
+  try {
+    let first = true;
+    while (waitingPrompts[id]?.length) {
+      const buddy = findBuddy(id);
+      if (!buddy) break; // buddy byl mezitim smazan
+      await askBuddy(buddy, waitingPrompts[id].shift(), first);
+      first = false;
+    }
+  } finally {
+    delete waitingPrompts[id];
+    busyBuddies.delete(id);
+  }
+}
+
+function idleLater(id, ms) {
+  setTimeout(() => { if (!busyBuddies.has(id)) setPetState("idle", id); }, ms);
+}
+
+/** Pocka, az jde precist predchozi odpoved (i nahlas); zavreni bubliny cekani ukonci. */
+async function replyRead() {
+  const limit = Date.now() + SPEECH_HOLD_MS;
+  while (!bubble.hidden && replyUntil && Date.now() < limit
+    && (Date.now() < replyUntil || bubbleHovered() || window.speechSynthesis?.speaking)) {
+    await new Promise((done) => setTimeout(done, 200));
+  }
+}
+
+async function askBuddy(buddy, text, first) {
+  pushChat(buddy.id, "user", text);
   setPetState("running", buddy.id);
-  say(t("chat.thinking", { name: buddy.name }), 60000);
+  // Zprava z fronty nesmi "premyslim" prepsat odpoved, kterou clovek jeste cte.
+  if (first || bubble.hidden) say(t("chat.thinking", { name: buddy.name }), 60000);
   try {
     const memory = memoryOf(buddy);
     const res = await invoke("ask_agent", { prompt: text, history: memoryMessages(memory), config: buddy.connection });
@@ -1141,6 +1256,8 @@ form.addEventListener("submit", async (e) => {
     const reply = raw.replace(/\s*\[nalada:[^\]]*\]\s*$/i, "").trim();
     const mood = m ? m[1].toLowerCase() : null;
     const known = mood && PETS[buddy.petId].states[mood] ? mood : "waving";
+    pushChat(buddy.id, "agent", reply);
+    await replyRead();
     if (PETS[buddy.petId].states.fire) {
       // Nejdriv plivnuti, potom pozice podle nalady.
       breatheFire(buddy.id, 0, true);
@@ -1151,18 +1268,18 @@ form.addEventListener("submit", async (e) => {
     }
     revealIsland();
     say(t("chat.reply", { name: buddy.name, text: reply }), 15000, buddy.id, reply);
+    replyUntil = Date.now() + Math.min(15000, 2000 + reply.length * 50);
     if (voiceCfg.mode === "auto" && voiceCfg.replies && !dndOn()) speak(reply, buddy);
-    pushChat(buddy.id, "agent", reply);
-    setTimeout(() => setPetState("idle", buddy.id), 6000);
-    return;
+    idleLater(buddy.id, 6000);
   } catch (err) {
+    pushChat(buddy.id, "error", String(err));
+    await replyRead();
     setPetState("failed", buddy.id);
     revealIsland();
     say(t("chat.error", { name: buddy.name, error: err }), 8000, buddy.id);
-    pushChat(buddy.id, "error", String(err));
+    idleLater(buddy.id, 3000);
   }
-  setTimeout(() => setPetState("idle", buddy.id), 3000);
-});
+}
 
 // --- Skiny -------------------------------------------------------------------
 function setSkin(name) {
@@ -1727,7 +1844,7 @@ const PLACEMENTS = ["top", "bottom", "left", "right"];
 const VERT_H = 440;        // delka svisleho docku (stejna jako dnesni sirka listy)
 const COLLAPSED_W = 24;    // sirka sbaleneho okna u levého/praveho okraje
 const SETTINGS_SIDE_W = 580; // lista (130 px) + nastaveni (440 px) u levého/praveho okraje
-const CHAT_SIDE_W = 480;     // lista (130 px) + chat (340 px) u levého/praveho okraje
+const CHAT_SIDE_BAR = 140;   // lista (130 px) a okraj vedle chatu u levého/praveho okraje
 
 function currentSide() {
   const v = storageGet(PLACEMENT_KEY);
@@ -1758,7 +1875,7 @@ function windowBox() {
     if (collapsed) return { w: COLLAPSED_W, h: VERT_H };
     // Panel (nastaveni nebo chat) je vedle listy (130 px), okno je proto sirsi.
     if (settingsOpen) return { w: SETTINGS_SIDE_W, h: SETTINGS_H };
-    if (chatOpen) return { w: CHAT_SIDE_W, h: VERT_H };
+    if (chatOpen) return { w: CHAT_SIDE_BAR + sideW, h: VERT_H };
     return { w: WINDOW_W, h: VERT_H };
   }
   // Sirka listy se ridi poctem buddy (a polem pro text, kdyz je otevreny chat).
@@ -1771,13 +1888,18 @@ function windowBox() {
   const bubbleW = bubble.hidden ? 0 : bubble.offsetLeft + bubble.offsetWidth;
   let w = Math.max(full, bubbleW, menuOpen ? MENU_MIN_W : 0);
   let h = EXPANDED_H;
+  let left = 0; // o kolik terminal presahuje listu doleva, nejvys k okraji obrazovky
   if (settingsOpen) { w = Math.max(w, SETTINGS_MIN_W); h = SETTINGS_H; }
-  else if (terminalOpen) { w = Math.max(w, CHAT_MIN_W, termW ?? 0); h = termH + TERM_PAD; }
+  else if (terminalOpen) { 
+    left = clampNum(termLeft, 0, Math.max(0, Math.floor((screen.availWidth / uiScale() - anchor) / 2)));
+    w = Math.max(w, CHAT_MIN_W, termW ?? 0) + left;
+    h = termH + TERM_PAD;
+  }
   // Vysoka bublina (dlouhe hlaseni) se musi vejit do okna, jinak je jeji spodek useknuty.
   if (!bubble.hidden && !settingsOpen && !terminalOpen) h = Math.max(h, bubble.offsetHeight + BUBBLE_FIT);
   // Nabidka ma ruzny pocet polozek a zacina az pod listou (u docku dole nad ni).
   if (menuOpen) h = Math.max(h, menuEl.offsetHeight + (parseFloat(menuEl.style.top) || parseFloat(menuEl.style.bottom) || 0) + MENU_PAD);
-  return { w, h, anchor };
+  return { w, h, anchor, left };
 }
 
 // --- Nabidka na pravy klik (nahrazuje vychozi nabidku prohlizece) -------------
@@ -1800,7 +1922,7 @@ function openMenu() {
     ...(newVersion ? [[t("menu.update", { version: newVersion }), installUpdate]] : []),
     [t("settings.open"), toggleSettings],
     ...(isVertical() ? [] : [[t("terminal.toggle"), toggleTerminal]]),
-    ...(hasMemory(logBuddyId()) ? [[t("chat.new"), () => newChat()]] : []),
+    ...(canStartOver(logBuddyId()) ? [[t("chat.new"), () => newChat()]] : []),
     [t("menu.sessions"), () => showSessions()],
     [t("menu.tripo"), () => invoke?.("open_tripo").catch((err) => say(String(err), 6000))],
     [dndOn() ? t("menu.dndOff") : t("menu.dndOn"), () => setDnd(!dndOn())],
@@ -1845,6 +1967,10 @@ window.addEventListener("blur", closeMenu);
 // --- Zmena velikosti terminalu tazenim okraje (vodorovny dock) ----------------
 const TERM_W_KEY = "buddybay.termW";
 const TERM_H_KEY = "buddybay.termH";
+const TERM_LEFT_KEY = "buddybay.termLeft";
+const SIDE_W_KEY = "buddybay.sideW";
+const SIDE_W_DEFAULT = 340;
+const SIDE_W_MIN = 280;
 const TERM_H_DEFAULT = 236;
 const TERM_H_MIN = 120;
 const TERM_H_MAX = 700;
@@ -1855,6 +1981,8 @@ const clampNum = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 let termH = clampNum(Number(storageGet(TERM_H_KEY)) || TERM_H_DEFAULT, TERM_H_MIN, TERM_H_MAX);
 const storedW = Number(storageGet(TERM_W_KEY));
 let termW = storedW ? clampNum(storedW, CHAT_MIN_W, TERM_W_MAX) : null;   // null = sirka listy
+let termLeft = clampNum(Number(storageGet(TERM_LEFT_KEY)) || 0, 0, TERM_W_MAX);
+let sideW = clampNum(Number(storageGet(SIDE_W_KEY)) || SIDE_W_DEFAULT, SIDE_W_MIN, TERM_W_MAX); // chat vedle svisle listy
 let termResizing = false;
 
 function applyTermSize() {
@@ -1862,6 +1990,7 @@ function applyTermSize() {
   root.setProperty("--term-h", `${termH}px`);
   if (termW) root.setProperty("--term-w", `${termW}px`);
   else root.removeProperty("--term-w");
+  root.setProperty("--side-w", `${sideW}px`);
 }
 
 function startTermResize(axis, e) {
@@ -1873,12 +2002,19 @@ function startTermResize(axis, e) {
   const startX = e.screenX;
   const startY = e.screenY;
   const startH = termH;
-  const startW = termW ?? chatEl.offsetWidth;
+  const startLeft = windowBox().left ?? 0;
+  const startW = termW ?? chatEl.offsetWidth - startLeft;
+  const startSide = sideW;
   const grow = currentSide() === "bottom" ? -1 : 1;   // dole se panel zvetsuje smerem nahoru
   const move = (ev) => {
     // Obrazovkove souradnice, protoze okno se behem tazeni meni a posouva.
     if (axis === "y") termH = clampNum(Math.round(startH + ((ev.screenY - startY) / s) * grow), TERM_H_MIN, TERM_H_MAX);
-    else termW = clampNum(Math.round(startW + (ev.screenX - startX) / s), CHAT_MIN_W, TERM_W_MAX);
+    else {
+      const dx = Math.round((ev.screenX - startX) / s);
+      if (isVertical()) sideW = clampNum(startSide + (axis === "left" ? -dx : dx), SIDE_W_MIN, TERM_W_MAX);
+      else if (axis === "left") termLeft = clampNum(startLeft - dx, 0, TERM_W_MAX);
+      else termW = clampNum(startW + dx, CHAT_MIN_W, TERM_W_MAX);
+    }
     applyTermSize();
     applySize();
   };
@@ -1889,6 +2025,8 @@ function startTermResize(axis, e) {
     termResizing = false;
     storageSet(TERM_H_KEY, String(termH));
     if (termW) storageSet(TERM_W_KEY, String(termW));
+    storageSet(TERM_LEFT_KEY, String(termLeft));
+    storageSet(SIDE_W_KEY, String(sideW));
   };
   handle.addEventListener("pointermove", move);
   handle.addEventListener("pointerup", done);
@@ -1897,22 +2035,26 @@ function startTermResize(axis, e) {
 
 document.getElementById("chat-resize-y").addEventListener("pointerdown", (e) => startTermResize("y", e));
 document.getElementById("chat-resize-x").addEventListener("pointerdown", (e) => startTermResize("x", e));
+document.getElementById("chat-resize-l").addEventListener("pointerdown", (e) => startTermResize("left", e));
 
 let lastSizeKey = "";
 
 function applySize() {
-  if (!appWindow || !LogicalSizeCtor) return;
   const s = uiScale();
   const side = currentSide();
-  const { w, h, anchor } = windowBox();
+  const { w, h, anchor, left = 0 } = windowBox();
+  // Okno zacina o kus vic vlevo, lista proto musi o stejny kus doprava, aby zustala na miste.
+  document.documentElement.style.setProperty("--term-left", `${left}px`);
+  if (!appWindow || !LogicalSizeCtor) return;
   const W = Math.round(w * s);
   const H = Math.round(h * s);
   const A = Math.round((anchor ?? w) * s);
-  const key = `${side}|${W}|${H}|${A}`;
+  const L = Math.round(left * s);
+  const key = `${side}|${W}|${H}|${A}|${L}`;
   if (key === lastSizeKey) return;
   lastSizeKey = key;
   appWindow.setSize(new LogicalSizeCtor(W, H))
-    .then(() => (invoke ? invoke("place_island", { side, width: W, height: H, anchorWidth: A }) : null))
+    .then(() => (invoke ? invoke("place_island", { side, width: W, height: H, anchorWidth: A, leftWidth: L }) : null))
     .catch(() => { lastSizeKey = ""; });
 }
 
