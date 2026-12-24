@@ -1009,6 +1009,44 @@ function showWaiting() {
   });
 }
 
+// --- Hlidani velkych sessions -------------------------------------------------
+// Upozorni jen na session, ve ktere se prave pracuje, a znovu az po dalsich BIG_STEP radcich.
+const BIG_NOTIFY_KEY = "buddybay.bigSessions";
+const BIG_WARNED_KEY = "buddybay.bigWarned";   // [[id, radku pri upozorneni]]
+const BIG_EVERY_MS = 10 * 60 * 1000;
+const BIG_START_MS = 60 * 1000;
+const BIG_ACTIVE_MS = 30 * 60 * 1000;
+const BIG_STEP = 3000;
+const BIG_REMEMBER = 100;
+
+function bigNotifyOn() { return storageGet(BIG_NOTIFY_KEY) !== "0"; }
+
+async function checkBigSessions() {
+  const buddy = activeBuddies()[0];
+  if (!invoke || !buddy || !bigNotifyOn()) return;
+  let list;
+  try { list = await invoke("claude_sessions"); } catch (_) { return; }
+  const warned = new Map(loadList(BIG_WARNED_KEY));
+  let changed = false;
+  for (const s of list ?? []) {
+    if (!s.rotate || Date.now() - s.modified > BIG_ACTIVE_MS) continue;
+    if (warned.has(s.id) && s.lines < warned.get(s.id) + BIG_STEP) continue;
+    warned.delete(s.id); // na konec, aby se pri orezani zapominaly nejstarsi
+    warned.set(s.id, s.lines);
+    changed = true;
+    const name = [s.project, s.title || s.id.slice(0, 8)].filter(Boolean).join(" / ");
+    const text = t("big.report", { name, context: shortCount(s.context) });
+    pushChat(buddy.id, "report", text, null, { kind: "sessions" });
+    addReport(reportQueue, { buddyId: buddy.id, text, mood: "surprised", source: `big-${s.id}`, waiting: false });
+  }
+  if (changed) storageSet(BIG_WARNED_KEY, JSON.stringify([...warned].slice(-BIG_REMEMBER)));
+}
+
+function startBigSessions() {
+  setTimeout(checkBigSessions, BIG_START_MS);
+  setInterval(checkBigSessions, BIG_EVERY_MS);
+}
+
 // --- Upozorneni na novou verzi ------------------------------------------------
 // Jednou denne se zepta GitHubu. Nic neinstaluje, dokud uzivatel neklikne.
 const UPDATE_NOTIFY_KEY = "buddybay.updateNotify";
@@ -1793,6 +1831,9 @@ function renderSettings() {
       notifyApps,
       el("span", { className: "ts", text: t("notify.hint") }),
     ),
+    section(t("section.sessions"),
+      quietCheck(t("big.notify"), bigNotifyOn(), (on) => storageSet(BIG_NOTIFY_KEY, on ? "1" : "0")),
+    ),
     section(t("section.quiet"),
       quietCheck(t("quiet.dnd"), dndOn(), setDnd),
       quietCheck(t("quiet.fullscreen"), quietFullscreen(), (on) => storageSet(FULLSCREEN_KEY, on ? "1" : "0")),
@@ -2160,6 +2201,7 @@ function startApp() {
   applyStaticTexts();
   startInbox();
   startUpdateCheck();
+  startBigSessions();
   document.documentElement.dataset.side = currentSide();
   document.documentElement.toggleAttribute("data-buddyonly", buddyOnly());
   island.classList.toggle("dnd", dndOn());

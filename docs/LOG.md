@@ -16,3 +16,4 @@
 - 2026-12-24: položka „Otevřít Tripo“ v nabídce na pravý klik; vydáno jako 0.1.12.
 - 2026-12-24: paměť chatu (posledních 10 dvojic) a „Začít znovu“; vydáno jako 0.1.13.
 - 2026-12-24: fronta zpráv chatu, filtr historie, změna šířky do stran, tabulka sessions, čas u všech zpráv; vydáno jako 0.1.14.
+- 2026-12-24: upozornění na velkou session; vydáno jako 0.1.15.

@@ -36,8 +36,8 @@ Czech UI is available in Settings > Language.
 
 ## Download
 
-- **Installer (recommended):** [BuddyBay_0.1.14_x64-setup.exe](https://github.com/AlchKosac/BuddyBay/releases/download/v0.1.14/BuddyBay_0.1.14_x64-setup.exe)
-- **ZIP (portable package with the installer and a short README):** [BuddyBay-0.1.14-windows.zip](https://github.com/AlchKosac/BuddyBay/releases/download/v0.1.14/BuddyBay-0.1.14-windows.zip)
+- **Installer (recommended):** [BuddyBay_0.1.15_x64-setup.exe](https://github.com/AlchKosac/BuddyBay/releases/download/v0.1.15/BuddyBay_0.1.15_x64-setup.exe)
+- **ZIP (portable package with the installer and a short README):** [BuddyBay-0.1.15-windows.zip](https://github.com/AlchKosac/BuddyBay/releases/download/v0.1.15/BuddyBay-0.1.15-windows.zip)
 - All releases: https://github.com/AlchKosac/BuddyBay/releases
 
 Windows may show an "unknown publisher" warning, because the installer is not code-signed yet.
