@@ -80,6 +80,23 @@ fn base(config: &AgentConfig) -> &str {
     config.base_url.trim_end_matches('/')
 }
 
+/// Predchozi zprava rozhovoru (role "user" nebo "assistant").
+#[derive(Deserialize)]
+pub struct ChatTurn {
+    role: String,
+    content: String,
+}
+
+/// Zpravy pro model: volitelne systemova, pak historie a nakonec nove zadani.
+fn chat_messages(system: Option<String>, history: &[ChatTurn], prompt: &str) -> Vec<serde_json::Value> {
+    let message = |role: &str, content: &str| serde_json::json!({ "role": role, "content": content });
+    let mut out: Vec<_> = system.iter().map(|s| message("system", s)).collect();
+    let known = history.iter().filter(|t| matches!(t.role.as_str(), "user" | "assistant"));
+    out.extend(known.map(|t| message(&t.role, &t.content)));
+    out.push(message("user", prompt));
+    out
+}
+
 /// Pocet tokenu z odpovedi providera (0, kdyz ho server nevrati).
 #[derive(Default, Clone, Copy)]
 struct Usage {
@@ -87,13 +104,10 @@ struct Usage {
     output: u64,
 }
 
-async fn ask_ollama(config: &AgentConfig, prompt: &str) -> Result<(String, Usage), String> {
+async fn ask_ollama(config: &AgentConfig, history: &[ChatTurn], prompt: &str) -> Result<(String, Usage), String> {
     let body = serde_json::json!({
         "model": config.model,
-        "messages": [
-            { "role": "system", "content": system_text(config) },
-            { "role": "user", "content": prompt }
-        ],
+        "messages": chat_messages(Some(system_text(config)), history, prompt),
         "stream": false,
         "options": { "temperature": config.temperature, "num_predict": config.max_tokens }
     });
@@ -118,7 +132,7 @@ async fn ask_ollama(config: &AgentConfig, prompt: &str) -> Result<(String, Usage
     Ok((text, usage))
 }
 
-async fn ask_anthropic(config: &AgentConfig, prompt: &str) -> Result<(String, Usage), String> {
+async fn ask_anthropic(config: &AgentConfig, history: &[ChatTurn], prompt: &str) -> Result<(String, Usage), String> {
     let key = match api_key(config)? {
         Some(k) => k,
         None => std::env::var("ANTHROPIC_API_KEY").map_err(|_| "Environment variable ANTHROPIC_API_KEY is not set".to_string())?,
@@ -128,7 +142,7 @@ async fn ask_anthropic(config: &AgentConfig, prompt: &str) -> Result<(String, Us
         "max_tokens": config.max_tokens,
         "temperature": config.temperature,
         "system": system_text(config),
-        "messages": [{ "role": "user", "content": prompt }]
+        "messages": chat_messages(None, history, prompt)
     });
     let resp = http_client(config.timeout_secs)?
         .post(format!("{}/v1/messages", base(config)))
@@ -153,15 +167,12 @@ async fn ask_anthropic(config: &AgentConfig, prompt: &str) -> Result<(String, Us
     Ok((text, usage))
 }
 
-async fn ask_openai(config: &AgentConfig, prompt: &str) -> Result<(String, Usage), String> {
+async fn ask_openai(config: &AgentConfig, history: &[ChatTurn], prompt: &str) -> Result<(String, Usage), String> {
     let body = serde_json::json!({
         "model": config.model,
         "temperature": config.temperature,
         "max_tokens": config.max_tokens,
-        "messages": [
-            { "role": "system", "content": system_text(config) },
-            { "role": "user", "content": prompt }
-        ]
+        "messages": chat_messages(Some(system_text(config)), history, prompt)
     });
     let mut req = http_client(config.timeout_secs)?
         .post(format!("{}/chat/completions", base(config)))
@@ -199,11 +210,11 @@ pub struct AgentReply {
 
 /// Posle zadani uzivatele podle parametru pripojeni a vrati odpoved s pocty tokenu.
 #[tauri::command]
-async fn ask_agent(prompt: String, config: AgentConfig) -> Result<AgentReply, String> {
+async fn ask_agent(prompt: String, history: Vec<ChatTurn>, config: AgentConfig) -> Result<AgentReply, String> {
     let (text, usage) = match config.provider.as_str() {
-        "anthropic" => ask_anthropic(&config, &prompt).await?,
-        "openai" => ask_openai(&config, &prompt).await?,
-        _ => ask_ollama(&config, &prompt).await?,
+        "anthropic" => ask_anthropic(&config, &history, &prompt).await?,
+        "openai" => ask_openai(&config, &history, &prompt).await?,
+        _ => ask_ollama(&config, &history, &prompt).await?,
     };
     Ok(AgentReply { text, input_tokens: usage.input, output_tokens: usage.output })
 }
@@ -1016,6 +1027,17 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_messages_keep_order_and_drop_unknown_roles() {
+        let turn = |role: &str, content: &str| ChatTurn { role: role.into(), content: content.into() };
+        let history = [turn("user", "a"), turn("system", "x"), turn("assistant", "b")];
+        let flat = |v: Vec<serde_json::Value>| -> Vec<String> {
+            v.iter().map(|m| format!("{}:{}", m["role"].as_str().unwrap(), m["content"].as_str().unwrap())).collect()
+        };
+        assert_eq!(flat(chat_messages(Some("s".into()), &history, "c")), ["system:s", "user:a", "assistant:b", "user:c"]);
+        assert_eq!(flat(chat_messages(None, &[], "c")), ["user:c"]);
+    }
 
     #[test]
     fn waiting_ends_by_age_or_by_new_transcript_lines() {

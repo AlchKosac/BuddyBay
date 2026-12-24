@@ -93,6 +93,8 @@
   "placement.bottom": "Dole (nad hlavním panelem)",
   "placement.left": "Levý okraj",
   "placement.right": "Pravý okraj",
+  "chat.new": "Začít znovu",
+  "chat.newDone": "Nový rozhovor, předchozí zprávy si už nepamatuju",
   "chat.close": "Zavřít",
   "section.quiet": "Tichý režim",
   "quiet.dnd": "Nerušit",

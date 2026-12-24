@@ -707,12 +707,59 @@ function isVertical() {
   return side === "left" || side === "right";
 }
 
+// Pamet rozhovoru: jen dvojice dotaz a odpoved, ktere uz model videl. Hlaseni, prehled sessions
+// ani chyby do ni nepatri. Plati do restartu, do Zacit znovu nebo do zmeny serveru.
+const MEMORY_TURNS = 10;
+const MEMORY_CHARS = 6000;       // vejde se i do vychoziho kontextu Ollamy
+const MEMORY_ITEM_CHARS = 2000;
+const chatMemory = {};           // buddyId -> { server, turns: [{ user, assistant }] }
+
+function memoryOf(buddy) {
+  const c = buddy.connection;
+  const server = `${c.provider} ${c.baseUrl}`;
+  if (chatMemory[buddy.id]?.server !== server) chatMemory[buddy.id] = { server, turns: [] };
+  return chatMemory[buddy.id];
+}
+
+/** Posledni dvojice, ktere se vejdou do limitu, jako zpravy pro model. */
+function memoryMessages(memory) {
+  const out = [];
+  let left = MEMORY_CHARS;
+  for (const turn of memory.turns.slice(-MEMORY_TURNS).reverse()) {
+    left -= turn.user.length + turn.assistant.length;
+    if (left < 0) break;
+    out.unshift({ role: "user", content: turn.user }, { role: "assistant", content: turn.assistant });
+  }
+  return out;
+}
+
+function remember(memory, user, assistant) {
+  if (!assistant.trim()) return;
+  memory.turns.push({ user: user.slice(0, MEMORY_ITEM_CHARS), assistant: assistant.slice(-MEMORY_ITEM_CHARS) });
+  memory.turns = memory.turns.slice(-MEMORY_TURNS);
+  newChatBtn.hidden = !hasMemory(logBuddyId());
+}
+
+function hasMemory(id) { return (chatMemory[id]?.turns.length ?? 0) > 0; }
+
+/** Buddy zapomene rozhovor; vypis v historii zustane, jen se oddeli carou. */
+function newChat(id = logBuddyId()) {
+  if (!hasMemory(id)) return;
+  delete chatMemory[id]; // odpoved, ktera jeste bezi, se zapise do stareho objektu a zmizi s nim
+  pushChat(id, "divider", t("chat.newDone"));
+  renderChat();
+}
+
+const newChatBtn = document.getElementById("chat-new");
+newChatBtn.addEventListener("click", () => newChat());
+
 function logBuddyId() { return chatBuddyId ?? selectedId; }
 
 function renderChat() {
   const id = logBuddyId();
   const buddy = findBuddy(id);
   chatTitleEl.textContent = buddy ? buddy.name : "";
+  newChatBtn.hidden = !hasMemory(id);
   const items = chatHistory[id] ?? [];
   chatLogEl.replaceChildren(...items.map((m) => el("div", { className: `msg ${m.role}` }, [
     ...(m.ts ? [el("span", { className: "msg-time", text: timeLabel(m.ts) })] : []),
@@ -1084,8 +1131,10 @@ form.addEventListener("submit", async (e) => {
   setPetState("running", buddy.id);
   say(t("chat.thinking", { name: buddy.name }), 60000);
   try {
-    const res = await invoke("ask_agent", { prompt: text, config: buddy.connection });
+    const memory = memoryOf(buddy);
+    const res = await invoke("ask_agent", { prompt: text, history: memoryMessages(memory), config: buddy.connection });
     const raw = res.text;
+    remember(memory, text, raw); // i se znackou nalady, aby ji model psal dal
     recordUsage(buddy.id, res.inputTokens, res.outputTokens);
     // Model na konci vrati znacku nalady [nalada:X]; ta se vytahne a zbytek je text.
     const m = raw.match(/\[nalada:\s*([a-z]+)\s*\]\s*$/i);
@@ -1751,6 +1800,7 @@ function openMenu() {
     ...(newVersion ? [[t("menu.update", { version: newVersion }), installUpdate]] : []),
     [t("settings.open"), toggleSettings],
     ...(isVertical() ? [] : [[t("terminal.toggle"), toggleTerminal]]),
+    ...(hasMemory(logBuddyId()) ? [[t("chat.new"), () => newChat()]] : []),
     [t("menu.sessions"), () => showSessions()],
     [t("menu.tripo"), () => invoke?.("open_tripo").catch((err) => say(String(err), 6000))],
     [dndOn() ? t("menu.dndOff") : t("menu.dndOn"), () => setDnd(!dndOn())],

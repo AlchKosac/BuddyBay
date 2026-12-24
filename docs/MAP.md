@@ -56,6 +56,7 @@ Aktualizováno: 24. 12. 2026
 |---|---|---|
 | Pety | `PETS` | stavy a řádky spritesheetu |
 | Připojení buddyho | `sanitizeConnection`, `BUDDY_PROMPT_DEFAULT` | |
+| Paměť chatu | `memoryOf`, `memoryMessages`, `remember`, `newChat` | posledních 10 dvojic, nejvýš 6000 znaků, jen v paměti; jiný server = nový rozhovor |
 | Chat | `renderChat`, `openChat`, `onBuddyClick`, `pushChat` | |
 | Spotřeba | `USAGE_KEY`, `loadUsage`, `recordUsage` | localStorage `buddybay.usage` |
 | Inbox | `pollInbox`, `startInbox`, `showReport` | toast přes `notify_report` |

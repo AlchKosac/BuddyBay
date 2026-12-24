@@ -93,6 +93,8 @@
   "placement.bottom": "Bottom (above the taskbar)",
   "placement.left": "Left edge",
   "placement.right": "Right edge",
+  "chat.new": "Start over",
+  "chat.newDone": "New conversation, I no longer remember the messages above",
   "chat.close": "Close",
   "section.quiet": "Quiet mode",
   "quiet.dnd": "Do not disturb",

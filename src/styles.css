@@ -652,6 +652,7 @@ html[data-side="right"] .island.collapsed .bubble { transform: translateX(80%) t
   gap: 8px;
 }
 .chat-title {
+  margin-right: auto;
   font-size: 13px;
   font-weight: 600;
 }
@@ -675,6 +676,7 @@ html[data-side="right"] .island.collapsed .bubble { transform: translateX(80%) t
 .msg.user { align-self: flex-end; background: rgba(127, 127, 140, 0.22); }
 .msg.agent { align-self: flex-start; background: rgba(127, 127, 140, 0.12); }
 .msg.error { align-self: flex-start; color: #ff6b6b; }
+.msg.divider { align-self: center; font-size: 11px; color: var(--muted); }
 .chat > .prompt { flex: none; display: block; width: auto; }
 
 /* Vodorovne: panely maji aspon tolik, aby byl chat i nastaveni citelny, i kdyz je lista uzka. */

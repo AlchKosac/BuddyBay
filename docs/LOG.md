@@ -14,3 +14,4 @@
 - 2026-12-24: tichý režim, fronta hlášení a souhrn, pole `source` a `waiting` v inboxu; vydáno jako 0.1.10.
 - 2026-12-24: denní upozornění na novou verzi a číslo čekajících sessions (značky `waiting` z hooku); vydáno jako 0.1.11.
 - 2026-12-24: položka „Otevřít Tripo“ v nabídce na pravý klik; vydáno jako 0.1.12.
+- 2026-12-24: paměť chatu (posledních 10 dvojic) a „Začít znovu“; vydáno jako 0.1.13.
