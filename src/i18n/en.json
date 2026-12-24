@@ -98,6 +98,7 @@
   "quiet.dnd": "Do not disturb",
   "quiet.fullscreen": "Stay quiet in full screen (game, video, presentation)",
   "quiet.hint": "Reports are saved to the history meanwhile. The buddy sums them up afterwards.",
+  "menu.tripo": "Open Tripo",
   "menu.dndOn": "Turn on Do not disturb",
   "menu.dndOff": "Turn off Do not disturb",
   "summary.head": "Reports in the meantime: {count}.",

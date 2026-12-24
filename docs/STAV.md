@@ -3,6 +3,7 @@
 Aktualizováno: 24. 12. 2026
 
 ## Hotovo
+- Vydána verze 0.1.12 (položka „Otevřít Tripo“ v nabídce).
 - Vydána verze 0.1.11 (upozornění na novou verzi, číslo čekajících sessions).
 - Vydána verze 0.1.10 (tichý režim, fronta hlášení a souhrn).
 - Vydána verze 0.1.9 (oprava oříznuté nabídky na pravý klik).

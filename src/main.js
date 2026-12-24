@@ -1752,6 +1752,7 @@ function openMenu() {
     [t("settings.open"), toggleSettings],
     ...(isVertical() ? [] : [[t("terminal.toggle"), toggleTerminal]]),
     [t("menu.sessions"), () => showSessions()],
+    [t("menu.tripo"), () => invoke?.("open_tripo").catch((err) => say(String(err), 6000))],
     [dndOn() ? t("menu.dndOff") : t("menu.dndOn"), () => setDnd(!dndOn())],
     [buddyOnly() ? t("menu.showBar") : t("menu.buddyOnly"), () => setBuddyOnly(!buddyOnly())],
   ];

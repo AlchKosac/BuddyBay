@@ -723,6 +723,16 @@ fn notify_report(app: tauri::AppHandle, title: String, body: String) -> Result<(
         .map_err(|e| e.to_string())
 }
 
+/// Otevre Tripo Studio ve vychozim prohlizeci. Adresa je pevna, frontend ji nemuze zmenit.
+#[tauri::command]
+fn open_tripo() -> Result<(), String> {
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", "https://studio.tripo3d.ai/workspace/generate"])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// Bezi hra, video na celou obrazovku nebo prezentace? Tehdy buddy mlci.
 #[tauri::command]
 fn user_busy() -> bool {
@@ -986,6 +996,7 @@ fn main() {
             app_version,
             check_update,
             find_update,
+            open_tripo,
             waiting_sessions,
             clear_waiting,
             place_island,

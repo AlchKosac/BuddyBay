@@ -98,6 +98,7 @@
   "quiet.dnd": "Nerušit",
   "quiet.fullscreen": "Mlčet při celé obrazovce (hra, video, prezentace)",
   "quiet.hint": "Hlášení se zatím ukládají do historie. Potom je buddy shrne.",
+  "menu.tripo": "Otevřít Tripo",
   "menu.dndOn": "Zapnout Nerušit",
   "menu.dndOff": "Vypnout Nerušit",
   "summary.head": "Mezitím přišla hlášení: {count}.",

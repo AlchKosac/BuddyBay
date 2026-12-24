@@ -40,6 +40,7 @@ Aktualizováno: 24. 12. 2026
 | Inbox | `inbox_dir`, `home_inbox_dir`, `parse_message`, `take_inbox`, `take_from`, `inbox_path` | čte `%USERPROFILE%\.buddybay\inbox` a `%APPDATA%\BuddyBay\inbox` |
 | Čekající sessions | `waiting_sessions`, `clear_waiting` | značky v `%USERPROFILE%\.buddybay\waiting` |
 | Nová verze | `find_update` | jen zjistí, nic nestahuje |
+| Otevřít Tripo | `open_tripo` | pevná adresa Studia ve výchozím prohlížeči |
 | Celá obrazovka | `user_busy` | stav z `SHQueryUserNotificationState` |
 | Toast | `notify_report` | Windows notifikace, volá JS když okno nemá fokus |
 | Čtení notifikací | `notif_listener` (modul, jen Windows), `load_config`, `forward` | vlákno každé 3 s čte toasty ostatních aplikací podle `%APPDATA%\BuddyBay\notify.json` (nastavení v aplikaci) a povolené předává do inboxu |
