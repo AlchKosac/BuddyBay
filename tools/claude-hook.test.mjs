@@ -13,8 +13,8 @@ function setup() {
   const transcript = path.join(dir, "t.jsonl");
   fs.writeFileSync(transcript, '{"type":"custom-title","customTitle":"Agent dock"}\n');
   const base = { session_id: "abcdef12-3456", cwd: "G:\\Projects\\Demo", transcript_path: transcript };
-  const send = (event, now) => {
-    const file = handle({ ...base, ...event }, { root, stampDir: path.join(dir, "stamps"), lang: "cs", now });
+  const send = (event, now, projectDir) => {
+    const file = handle({ ...base, ...event }, { root, stampDir: path.join(dir, "stamps"), lang: "cs", now, projectDir });
     return file && JSON.parse(fs.readFileSync(file, "utf8"));
   };
   return { root, send };
@@ -47,6 +47,14 @@ test("kratky tah a podrizeny agent mlci", () => {
   send(start, 300_000);
   assert.equal(send(stop("ok"), 310_000), null);
   assert.equal(send({ hook_event_name: "Notification", agent_id: "x" }, 1), null);
+});
+
+test("projekt je slozka projektu, ne podslozka", () => {
+  const { send } = setup();
+  const ask = { hook_event_name: "Notification", notification_type: "permission_prompt" };
+  assert.equal(send(ask, 5).project, "Demo");
+  const r = send({ ...ask, cwd: "G:\\Projects\\Demo\\src" }, 6, "G:\\Projects\\Demo");
+  assert.deepEqual([r.project, r.text], ["Demo", "Demo / Agent dock: čeká na schválení"]);
 });
 
 test("schvaleni se ohlasi hned", () => {

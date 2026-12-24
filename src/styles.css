@@ -235,6 +235,10 @@ body {
   display: none;
 }
 
+.project-rules { display: flex; flex-direction: column; gap: 4px; }
+.project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; }
+.project-rules select { flex: none; width: 170px; }
+
 /* Nerusit: buddy je ztlumeny, aby bylo videt, ze mlci. */
 .island.dnd .buddies canvas { opacity: 0.45; }
 

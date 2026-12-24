@@ -870,13 +870,68 @@ function findBuddyByName(name) {
   return buddies.find((b) => b.name.trim().toLowerCase() === n) ?? null;
 }
 
+// --- Pravidla pro projekty -----------------------------------------------------
+// Projekt = jmeno slozky, ve ktere session bezi. Bez pravidla plati obecne nastaveni.
+const PROJECTS_KEY = "buddybay.projects";       // naposledy videne projekty
+const RULES_KEY = "buddybay.projectRules";      // { projekt: pravidlo }
+const PROJECT_RULES = ["default", "read", "show", "history"];
+const PROJECTS_MAX = 30;
+const projectRulesEl = el("div", { className: "project-rules" });
+
+function projectRules() {
+  try { return JSON.parse(storageGet(RULES_KEY) ?? "{}") ?? {}; } catch (_) { return {}; }
+}
+
+function ruleOf(project) {
+  const rules = projectRules();
+  return project && Object.hasOwn(rules, project) ? rules[project] : "default";
+}
+
+function setProjectRule(project, rule) {
+  const rules = projectRules();
+  if (rule === "default") delete rules[project]; else rules[project] = rule;
+  storageSet(RULES_KEY, JSON.stringify(rules));
+  pollWaiting();
+}
+
+function rememberProjects(names) {
+  const known = loadList(PROJECTS_KEY);
+  const fresh = [...new Set(names)].filter((n) => n && !known.includes(n));
+  if (!fresh.length) return;
+  storageSet(PROJECTS_KEY, JSON.stringify([...fresh, ...known].slice(0, PROJECTS_MAX)));
+  if (settingsOpen) renderProjectRules();
+}
+
+/** Cte se hlaseni samo? Vypnuty hlas plati vzdy. */
+function readsAloud(project) {
+  const rule = ruleOf(project);
+  if (voiceCfg.mode === "off" || rule === "show") return false;
+  return voiceCfg.mode === "auto" || rule === "read";
+}
+
+function renderProjectRules() {
+  const names = [...new Set([...Object.keys(projectRules()), ...loadList(PROJECTS_KEY)])];
+  names.sort((a, b) => a.localeCompare(b));
+  projectRulesEl.replaceChildren(...(names.length ? names.map((name) => el("label", { className: "settings-row-inline" }, [
+    el("span", { className: "project-name", text: name, title: name }),
+    el("select", { "aria-label": name, on: { change: (e) => setProjectRule(name, e.target.value) } },
+      PROJECT_RULES.map((r) => el("option", { value: r, text: t(`rule.${r}`), selected: ruleOf(name) === r }))),
+  ])) : [el("span", { className: "ts", text: t("rule.none") })]));
+}
+
+/** Projekty z poslednich dvou dnu, aby bylo co nastavit i pred prvnim hlasenim. */
+async function loadProjects() {
+  if (!invoke) return;
+  try { rememberProjects((await invoke("claude_sessions")).map((s) => s.project)); } catch (_) { /* bez seznamu */ }
+}
+
 function showReport(buddy, m) {
   const mood = PETS[buddy.petId].states[m.mood] ? m.mood : "waving";
   revealIsland();
   setPetState(mood, buddy.id);
   if (m.update) say(`${buddy.name}: ${m.text}`, REPORT_MS * 2, null, m.text, { label: t("update.install"), run: installUpdate });
   else say(`${buddy.name}: ${m.text}`, REPORT_MS, buddy.id, m.text);
-  if (voiceCfg.mode === "auto") speak(m.text, buddy);
+  if (readsAloud(m.project)) speak(m.text, buddy);
   setTimeout(() => setPetState("idle", buddy.id), 8000);
 }
 
@@ -931,11 +986,12 @@ function showSummary(items) {
   const rows = sorted.slice(0, SUMMARY_ROWS).map((r) => `• ${cut(r.text)}`);
   if (sorted.length > SUMMARY_ROWS) rows.push(t("summary.more", { count: sorted.length - SUMMARY_ROWS }));
   // Nahlas jen pocet a to, co ceka na cloveka.
-  const speech = [head, ...sorted.filter((r) => r.waiting).map((r) => r.text)].join(" ");
+  const aloud = sorted.filter((r) => readsAloud(r.project));
+  const speech = [head, ...sorted.filter((r) => r.waiting && ruleOf(r.project) !== "show").map((r) => r.text)].join(" ");
   revealIsland();
   setPetState("waving", buddy.id);
   say([head, ...rows].join("\n"), REPORT_MS * 2, buddy.id, speech);
-  if (voiceCfg.mode === "auto") speak(speech, buddy);
+  if (aloud.length) speak([head, ...aloud.filter((r) => r.waiting).map((r) => r.text)].join(" "), buddy);
   setTimeout(() => setPetState("idle", buddy.id), 8000);
 }
 
@@ -969,7 +1025,9 @@ async function pollInbox() {
     const buddy = findBuddyByName(m.buddy) ?? activeBuddies()[0] ?? null;
     if (!buddy) continue;
     pushChat(buddy.id, "report", m.text, m.ts, { kind: reportKind(m.source) });
-    addReport(reportQueue, { buddyId: buddy.id, text: m.text, mood: m.mood, source: m.source, waiting: m.waiting === true });
+    if (m.project) rememberProjects([m.project]);
+    if (ruleOf(m.project) === "history") continue;
+    addReport(reportQueue, { buddyId: buddy.id, project: m.project, text: m.text, mood: m.mood, source: m.source, waiting: m.waiting === true });
     // Okno bez fokusu (schovane, v jinem okne): ukaz i Windows toast.
     if (!quiet && !document.hasFocus() && !m.silent) {
       invoke("notify_report", { title: buddy.name, body: m.text.slice(0, 200) }).catch(() => {});
@@ -985,6 +1043,7 @@ let waitingList = [];      // [{ id, text, ts }]
 async function pollWaiting() {
   if (!invoke) return;
   try { waitingList = (await invoke("waiting_sessions")) ?? []; } catch (_) { return; }
+  waitingList = waitingList.filter((w) => ruleOf(w.project) !== "history");
   const count = waitingList.length;
   waitingBadge.hidden = count === 0;
   waitingBadge.textContent = count > 9 ? "9+" : String(count);
@@ -1037,7 +1096,8 @@ async function checkBigSessions() {
     const name = [s.project, s.title || s.id.slice(0, 8)].filter(Boolean).join(" / ");
     const text = t("big.report", { name, context: shortCount(s.context) });
     pushChat(buddy.id, "report", text, null, { kind: "sessions" });
-    addReport(reportQueue, { buddyId: buddy.id, text, mood: "surprised", source: `big-${s.id}`, waiting: false });
+    if (ruleOf(s.project) === "history") continue;
+    addReport(reportQueue, { buddyId: buddy.id, project: s.project, text, mood: "surprised", source: `big-${s.id}`, waiting: false });
   }
   if (changed) storageSet(BIG_WARNED_KEY, JSON.stringify([...warned].slice(-BIG_REMEMBER)));
 }
@@ -1673,6 +1733,7 @@ if (window.__TAURI__?.core?.invoke) {
 }
 
 function renderSettings() {
+  renderProjectRules();
   if (promptEditorId) {
     const pb = findBuddy(promptEditorId);
     if (pb) {
@@ -1833,6 +1894,8 @@ function renderSettings() {
     ),
     section(t("section.sessions"),
       quietCheck(t("big.notify"), bigNotifyOn(), (on) => storageSet(BIG_NOTIFY_KEY, on ? "1" : "0")),
+      el("span", { className: "ts", text: t("rule.hint") }),
+      projectRulesEl,
     ),
     section(t("section.quiet"),
       quietCheck(t("quiet.dnd"), dndOn(), setDnd),
@@ -2138,6 +2201,7 @@ function toggleSettings() {
     if (chatOpen) closeChat(); else syncChat();
     setCollapsed(false);
     renderSettings();
+    loadProjects();
   }
   applySize();
 }

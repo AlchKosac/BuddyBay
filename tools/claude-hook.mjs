@@ -69,7 +69,7 @@ function dropOld(dir, maxAge, now) {
   }
 }
 
-export function handle(event, { root, stampDir, lang = "en", minSeconds = 60, now = Date.now() }) {
+export function handle(event, { root, stampDir, lang = "en", minSeconds = 60, now = Date.now(), projectDir = "" }) {
   if (!event?.session_id || event.agent_id || !fs.existsSync(root)) return null;
   const texts = TEXTS[lang] ?? TEXTS.en;
   const session = String(event.session_id).replace(/[^\w-]/g, "").slice(0, 40);
@@ -111,18 +111,21 @@ export function handle(event, { root, stampDir, lang = "en", minSeconds = 60, no
   fs.mkdirSync(inbox, { recursive: true });
   dropOld(inbox, STALE_REPORT_MS, now);
   const id = `${PREFIX}${now}-${session.slice(0, 8)}`;
-  const head = `${sessionName(event.transcript_path, event.cwd)}: ${report.label}`;
+  // Slozka projektu, ne aktualni cwd: ta se behem prace muze zmenit na podslozku.
+  const dir = projectDir || event.cwd;
+  const project = path.basename(String(dir ?? "").replace(/\\/g, "/"));
+  const head = `${sessionName(event.transcript_path, dir)}: ${report.label}`;
   const text = report.detail ? `${head}. ${report.detail}` : head;
   if (report.waiting) {
     fs.mkdirSync(waitingDir, { recursive: true });
     dropOld(waitingDir, STALE_STAMP_MS, now);
     // Po schvaleni neprijde nove zadani, konec cekani se pozna podle prepisu.
     const transcript = event.hook_event_name === "Notification" ? event.transcript_path : undefined;
-    fs.writeFileSync(`${mark}.tmp`, JSON.stringify({ text, ts: now, transcript }));
+    fs.writeFileSync(`${mark}.tmp`, JSON.stringify({ text, ts: now, transcript, project }));
     fs.renameSync(`${mark}.tmp`, mark);
   }
   const file = path.join(inbox, `${id}.json`);
-  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ id, text, mood: report.mood, ts: now, source: PREFIX + session, waiting: report.waiting === true }));
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ id, text, mood: report.mood, ts: now, source: PREFIX + session, waiting: report.waiting === true, project }));
   fs.renameSync(`${file}.tmp`, file);
   return file;
 }
@@ -135,6 +138,7 @@ function option(name, fallback) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     handle(JSON.parse(fs.readFileSync(0, "utf8")), {
+      projectDir: process.env.CLAUDE_PROJECT_DIR,
       root: path.join(os.homedir(), ".buddybay") /* ne %APPDATA%: aplikace Claude ho ma presmerovany */,
       stampDir: path.join(os.tmpdir(), "buddybay-claude"),
       lang: option("lang", "en"),

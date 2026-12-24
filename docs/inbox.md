@@ -32,6 +32,7 @@ uloží se do jeho historie a soubor se smaže. Neplatný soubor se přesune do 
 | `mood` | ne | Pozice buddyho: `happy`, `waving`, `jumping`, `thinking`, `failed` a další stavy daného petu. Výchozí je `waving`. |
 | `ts` | ne | Čas v milisekundách od epochy (`Date.now()`). Když chybí, použije se čas změny souboru. |
 | `source` | ne | Odkud hlášení je (třeba session), nejvýš 80 znaků. Ve frontě a v souhrnu nahradí novější hlášení starší ze stejného zdroje. |
+| `project` | ne | Jméno složky projektu, nejvýš 80 znaků. Platí pro něj pravidlo z nastavení (číst, jen ukázat, jen do historie). |
 | `waiting` | ne | `true`, když se čeká na člověka. V souhrnu jsou taková hlášení první. |
 
 ## Fronta a tichý režim

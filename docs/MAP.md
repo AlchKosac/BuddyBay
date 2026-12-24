@@ -59,6 +59,7 @@ Aktualizováno: 24. 12. 2026
 | Fronta zpráv chatu | `runPrompts`, `askBuddy`, `waitingPrompts` | každý buddy odpovídá po jedné, další zpráva zná předchozí odpověď |
 | Filtr historie | `setChatFilter`, `kindOf`, `reportKind` | chat, sessions (zdroj `claude-`), oznámení |
 | Šířka historie | `startTermResize`, `termW`, `termLeft`, `sideW` | tažení za oba kraje; vlevo se posune i okno (`leftWidth` v `place_island`) |
+| Pravidla pro projekty | `ruleOf`, `readsAloud`, `renderProjectRules` | jméno složky projektu; číst, jen ukázat, jen do historie |
 | Hlídání velkých sessions | `checkBigSessions` | každých 10 minut, jen sessions aktivní v posledních 30 minutách |
 | Přehled sessions | `showSessions`, `sessionsTable` | tabulka v bublině i v historii |
 | Paměť chatu | `memoryOf`, `memoryMessages`, `remember`, `newChat` | posledních 10 dvojic, nejvýš 6000 znaků, jen v paměti; jiný server = nový rozhovor |

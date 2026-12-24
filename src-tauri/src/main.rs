@@ -392,6 +392,7 @@ const WAITING_SLACK_MS: u64 = 2000;
 #[derive(Serialize)]
 pub struct WaitingSession {
     id: String,
+    project: String,
     text: String,
     ts: u64,
 }
@@ -423,7 +424,12 @@ fn waiting_from(dir: &std::path::Path, now: u64) -> Vec<WaitingSession> {
                     return None;
                 }
             }
-            Some(WaitingSession { id: path.file_stem()?.to_string_lossy().into_owned(), text: str_field(&v, "text", 400)?, ts })
+            Some(WaitingSession {
+                id: path.file_stem()?.to_string_lossy().into_owned(),
+                project: str_field(&v, "project", 80).unwrap_or_default(),
+                text: str_field(&v, "text", 400)?,
+                ts,
+            })
         })
         .collect();
     out.sort_by_key(|w| w.ts);
@@ -456,6 +462,7 @@ pub struct InboxMessage {
     silent: bool, // bez Windows toastu (zprava uz prisla jako notifikace)
     source: String, // odkud hlaseni je (napr. session); novejsi nahradi starsi v souhrnu
     waiting: bool, // ceka se na cloveka
+    project: String, // slozka projektu, plati pro ni pravidlo z nastaveni
 }
 
 fn str_field(v: &serde_json::Value, key: &str, max: usize) -> Option<String> {
@@ -478,6 +485,7 @@ fn parse_message(bytes: &[u8], file_ts: u64, file_stem: &str) -> Result<InboxMes
         silent: v.get("silent").and_then(|x| x.as_bool()).unwrap_or(false),
         source: str_field(&v, "source", 80).unwrap_or_default(),
         waiting: v.get("waiting").and_then(|x| x.as_bool()).unwrap_or(false),
+        project: str_field(&v, "project", 80).unwrap_or_default(),
     })
 }
 
@@ -1069,13 +1077,13 @@ mod tests {
     fn takes_valid_messages_and_moves_broken_ones() {
         let dir = std::env::temp_dir().join(format!("bb-inbox-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("failed")).unwrap();
-        std::fs::write(dir.join("a.json"), r#"{"text":"ahoj","mood":"happy","source":"s1","waiting":true}"#).unwrap();
+        std::fs::write(dir.join("a.json"), r#"{"text":"ahoj","mood":"happy","source":"s1","waiting":true,"project":"P"}"#).unwrap();
         std::fs::write(dir.join("b.json"), "{").unwrap();
         assert!(take_from(&dir).unwrap().is_empty(), "cerstve soubory se jeste nectou");
         std::thread::sleep(Duration::from_millis(1100));
         let msgs = take_from(&dir).unwrap();
         assert_eq!((msgs.len(), msgs[0].text.as_str(), msgs[0].id.as_str()), (1, "ahoj", "a"));
-        assert_eq!((msgs[0].source.as_str(), msgs[0].waiting), ("s1", true));
+        assert_eq!((msgs[0].source.as_str(), msgs[0].waiting, msgs[0].project.as_str()), ("s1", true, "P"));
         assert!(dir.join("failed").join("b.json").exists() && !dir.join("a.json").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
