@@ -3,6 +3,7 @@
 Aktualizováno: 24. 12. 2026
 
 ## Hotovo
+- Vydána verze 0.1.11 (upozornění na novou verzi, číslo čekajících sessions).
 - Vydána verze 0.1.10 (tichý režim, fronta hlášení a souhrn).
 - Vydána verze 0.1.9 (oprava oříznuté nabídky na pravý klik).
 - Vydána verze 0.1.8 (klikací bublina, předčítání hlášení hlasem z Windows).
@@ -17,6 +18,8 @@ Aktualizováno: 24. 12. 2026
 - Kontrola `CLAUDE.md` a `docs/MAP.md` proti kódu (cesty existují, funkce sedí; doplněny `build.rs`, `Cargo.lock`, přesný popis souborů peťů).
 
 ## Rozpracované
+- Neověřeno v běžící aplikaci: upozornění na novou verzi a číslo čekajících sessions (vydáno v 0.1.11).
+- Tripo: zůstatek Studia nemá dokumentované API (API platforma má `GET /v3/account/balance`, ale účtuje se odděleně). Neděláno.
 - Neověřeno: rozpoznání skutečné hry na celou obrazovku (tichý režim, vydáno v 0.1.10).
 - Hlášení ze skutečné Claude Code session v nainstalované aplikaci potvrzeno majitelem 22. 12. 2026 (screenshot).
 - Neověřeno v nainstalované aplikaci: klikací bublina a předčítání hlasem (vydáno v 0.1.8). Lokální AI hlas ne, majitel nechce zatěžovat počítač.

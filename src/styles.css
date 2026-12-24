@@ -216,6 +216,18 @@ body {
   cursor: pointer;
 }
 .speak-btn:hover { border-color: var(--accent); }
+.bubble-action {
+  display: block;
+  margin-top: 8px;
+  padding: 4px 12px;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.bubble-action:hover { background: rgba(127, 127, 140, 0.25); }
 .bubble.clickable { cursor: pointer; }
 .bubble.clickable:hover { border-color: var(--accent); }
 
@@ -224,10 +236,31 @@ body {
 }
 
 /* Nerusit: buddy je ztlumeny, aby bylo videt, ze mlci. */
-.island.dnd .buddies { opacity: 0.45; }
+.island.dnd .buddies canvas { opacity: 0.45; }
+
+/* Pocet sessions, ktere cekaji na cloveka. Ve sbalenem stavu se misto cisla obarvi uchyt. */
+.waiting-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font: 700 11px/18px "Segoe UI", sans-serif;
+  text-align: center;
+  color: #fff;
+  background: #c62828;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.waiting-badge[hidden] { display: none; }
+.island.waiting .grip::after { background: #e53935; opacity: 1; }
 
 /* Aktivni buddy na liste */
 .buddies {
+  position: relative;
   display: flex;
   gap: 4px;
   flex: none;

@@ -455,6 +455,11 @@ function setPetState(next, id = selectedId) {
 
 // --- Lista buddy na liste ----------------------------------------------------
 const buddiesEl = document.getElementById("buddies");
+// Kolik Claude Code sessions ceka na cloveka.
+const waitingBadge = el("button", {
+  type: "button", className: "waiting-badge", hidden: true,
+  on: { click: (e) => { e.stopPropagation(); showWaiting(); } },
+});
 
 function renderBar() {
   buddiesEl.replaceChildren();
@@ -465,6 +470,7 @@ function renderBar() {
     buddiesEl.appendChild(rt.canvas);
     drawBuddy(buddy, rt);
   }
+  buddiesEl.appendChild(waitingBadge);
   // Pocet buddy meni sirku listy, takze se musi prizpusobit i okno.
   applySize();
 }
@@ -504,8 +510,15 @@ function hideBubbleIn(ms) {
 function bubbleHovered() { return !bubble.hidden && bubble.matches(":hover"); }
 
 /** Ukaze bublinu. S buddyId jde na ni kliknout (otevre jeho historii); speech = text pro tlacitko cteni. */
-function say(text, ms = 4000, buddyId = null, speech = "") {
-  bubble.replaceChildren(...(speech && canSpeak() ? [speakButton(speech, buddyId)] : []), document.createTextNode(text));
+function say(text, ms = 4000, buddyId = null, speech = "", action = null) {
+  bubble.replaceChildren(
+    ...(speech && canSpeak() ? [speakButton(speech, buddyId)] : []),
+    document.createTextNode(text),
+    ...(action ? [el("button", {
+      type: "button", className: "bubble-action", text: action.label,
+      on: { click: (e) => { e.stopPropagation(); action.run(); } },
+    })] : []),
+  );
   bubble.scrollTop = 0;
   bubble.hidden = false;
   bubbleSince = Date.now();
@@ -770,7 +783,8 @@ function showReport(buddy, m) {
   const mood = PETS[buddy.petId].states[m.mood] ? m.mood : "waving";
   revealIsland();
   setPetState(mood, buddy.id);
-  say(`${buddy.name}: ${m.text}`, REPORT_MS, buddy.id, m.text);
+  if (m.update) say(`${buddy.name}: ${m.text}`, REPORT_MS * 2, null, m.text, { label: t("update.install"), run: installUpdate });
+  else say(`${buddy.name}: ${m.text}`, REPORT_MS, buddy.id, m.text);
   if (voiceCfg.mode === "auto") speak(m.text, buddy);
   setTimeout(() => setPetState("idle", buddy.id), 8000);
 }
@@ -783,6 +797,7 @@ const CALM_MS = 10000;     // klid jeste chvili po konci celoobrazovkove aplikac
 const QUEUE_GAP_MS = 400;
 const SUMMARY_FROM = 4;    // tolik cekajicich hlaseni se uz ukaze najednou
 const SUMMARY_ROWS = 5;
+const WAITING_ROWS = 8;
 let reportQueue = [];      // [{ buddyId, text, mood, source, waiting }]
 let missed = [];
 let quiet = false;
@@ -873,10 +888,85 @@ async function pollInbox() {
   pumpReports();
 }
 
+// --- Cislo cekajicich sessions -----------------------------------------------
+let waitingList = [];      // [{ id, text, ts }]
+
+async function pollWaiting() {
+  if (!invoke) return;
+  try { waitingList = (await invoke("waiting_sessions")) ?? []; } catch (_) { return; }
+  const count = waitingList.length;
+  waitingBadge.hidden = count === 0;
+  waitingBadge.textContent = count > 9 ? "9+" : String(count);
+  waitingBadge.title = t("waiting.title", { count });
+  waitingBadge.setAttribute("aria-label", waitingBadge.title);
+  island.classList.toggle("waiting", count > 0);
+}
+
+function showWaiting() {
+  if (!waitingList.length) return;
+  stopSpeaking();
+  const cut = (s) => ([...s].length > 110 ? `${[...s].slice(0, 109).join("")}…` : s);
+  const rows = waitingList.slice(0, WAITING_ROWS).map((w) => `• ${cut(w.text)}`);
+  if (waitingList.length > WAITING_ROWS) rows.push(t("summary.more", { count: waitingList.length - WAITING_ROWS }));
+  say([t("waiting.title", { count: waitingList.length }), ...rows].join("\n"), 20000, null, "", {
+    label: t("waiting.clear"),
+    run: async () => {
+      try { await invoke("clear_waiting"); } catch (_) { /* cislo zustane */ }
+      hideBubble();
+      pollWaiting();
+    },
+  });
+}
+
+// --- Upozorneni na novou verzi ------------------------------------------------
+// Jednou denne se zepta GitHubu. Nic neinstaluje, dokud uzivatel neklikne.
+const UPDATE_NOTIFY_KEY = "buddybay.updateNotify";
+const UPDATE_LAST_KEY = "buddybay.updateLast";
+const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
+const UPDATE_RETRY_MS = 60 * 60 * 1000;   // jak casto se overi, jestli uz den uplynul
+const UPDATE_START_MS = 20 * 1000;
+let newVersion = "";       // nalezena verze; je i v nabidce na pravy klik
+
+function updateNotifyOn() { return storageGet(UPDATE_NOTIFY_KEY) !== "0"; }
+
+async function checkForUpdate() {
+  const since = Date.now() - (Number(storageGet(UPDATE_LAST_KEY)) || 0);
+  if (!invoke || !updateNotifyOn() || (since >= 0 && since < UPDATE_EVERY_MS)) return;
+  let found;
+  try { found = await invoke("find_update"); } catch (_) { return; } // bez internetu: zkusi za hodinu
+  storageSet(UPDATE_LAST_KEY, String(Date.now()));
+  if (!found?.version) return;
+  newVersion = found.version;
+  const buddy = activeBuddies()[0];
+  if (!buddy) return;
+  const notes = String(found.notes || "").trim();
+  const text = [t("update.available", { version: newVersion }), [...notes].slice(0, 300).join("")].filter(Boolean).join(" ");
+  // Pres frontu, aby platil i tichy rezim.
+  addReport(reportQueue, { buddyId: buddy.id, text, mood: "happy", source: "buddybay-update", waiting: false, update: true });
+}
+
+async function installUpdate() {
+  stopSpeaking();
+  say(t("update.installing"), 120000);
+  try {
+    say(await invoke("check_update"), 6000);
+  } catch (err) {
+    say(t("update.failed", { error: err }), 8000);
+  }
+}
+
+function startUpdateCheck() {
+  // Po restartu do nove verze nebo pri startu pocitace se zepta znovu, az uplyne den.
+  setTimeout(checkForUpdate, UPDATE_START_MS);
+  setInterval(checkForUpdate, UPDATE_RETRY_MS);
+}
+
 function startInbox() {
   loadReportsIntoChat();
   pollInbox();
   setInterval(pollInbox, INBOX_POLL_MS);
+  pollWaiting();
+  setInterval(pollWaiting, INBOX_POLL_MS);
 }
 
 function openChat(id) {
@@ -1507,6 +1597,7 @@ function renderSettings() {
       el("label", { className: "check" }, [shortcutBox("startmenu", t("startup.startmenu")), el("span", { text: t("startup.startmenu") })]),
     ),
     section(t("section.update"),
+      quietCheck(t("update.notify"), updateNotifyOn(), (on) => storageSet(UPDATE_NOTIFY_KEY, on ? "1" : "0")),
       el("button", {
         type: "button", text: t("update.check"),
         on: { click: async () => {
@@ -1657,6 +1748,7 @@ function closeMenu() {
 
 function openMenu() {
   const items = [
+    ...(newVersion ? [[t("menu.update", { version: newVersion }), installUpdate]] : []),
     [t("settings.open"), toggleSettings],
     ...(isVertical() ? [] : [[t("terminal.toggle"), toggleTerminal]]),
     [t("menu.sessions"), () => showSessions()],
@@ -1874,6 +1966,7 @@ window.addEventListener("keydown", (e) => {
 function startApp() {
   applyStaticTexts();
   startInbox();
+  startUpdateCheck();
   document.documentElement.dataset.side = currentSide();
   document.documentElement.toggleAttribute("data-buddyonly", buddyOnly());
   island.classList.toggle("dnd", dndOn());

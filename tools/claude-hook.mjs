@@ -76,6 +76,11 @@ export function handle(event, { root, stampDir, lang = "en", minSeconds = 60, no
   fs.mkdirSync(stampDir, { recursive: true });
   const stamp = path.join(stampDir, `${PREFIX}${session}`);
 
+  // Znacka "ceka na cloveka": BuddyBay z nich pocita cislo u buddyho.
+  const waitingDir = path.join(root, "waiting");
+  const mark = path.join(waitingDir, `${PREFIX}${session}.json`);
+  if (event.hook_event_name !== "Notification") fs.rmSync(mark, { force: true });
+
   if (event.hook_event_name === "UserPromptSubmit") {
     dropOld(stampDir, STALE_STAMP_MS, now);
     fs.writeFileSync(stamp, String(now));
@@ -108,6 +113,14 @@ export function handle(event, { root, stampDir, lang = "en", minSeconds = 60, no
   const id = `${PREFIX}${now}-${session.slice(0, 8)}`;
   const head = `${sessionName(event.transcript_path, event.cwd)}: ${report.label}`;
   const text = report.detail ? `${head}. ${report.detail}` : head;
+  if (report.waiting) {
+    fs.mkdirSync(waitingDir, { recursive: true });
+    dropOld(waitingDir, STALE_STAMP_MS, now);
+    // Po schvaleni neprijde nove zadani, konec cekani se pozna podle prepisu.
+    const transcript = event.hook_event_name === "Notification" ? event.transcript_path : undefined;
+    fs.writeFileSync(`${mark}.tmp`, JSON.stringify({ text, ts: now, transcript }));
+    fs.renameSync(`${mark}.tmp`, mark);
+  }
   const file = path.join(inbox, `${id}.json`);
   fs.writeFileSync(`${file}.tmp`, JSON.stringify({ id, text, mood: report.mood, ts: now, source: PREFIX + session, waiting: report.waiting === true }));
   fs.renameSync(`${file}.tmp`, file);

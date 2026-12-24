@@ -55,6 +55,22 @@ test("schvaleni se ohlasi hned", () => {
     "Demo / Agent dock: čeká na schválení");
 });
 
+test("znacka cekani zmizi po odpovedi i po dalsim konci", () => {
+  const { root, send } = setup();
+  const marks = () => (fs.existsSync(path.join(root, "waiting")) ? fs.readdirSync(path.join(root, "waiting")) : []);
+  const read = () => JSON.parse(fs.readFileSync(path.join(root, "waiting", marks()[0]), "utf8"));
+  send(start, 1000);
+  send(stop("Mám to pushnout?"), 100_000);
+  assert.deepEqual(marks(), ["claude-abcdef12-3456.json"]);
+  assert.equal(read().transcript, undefined);
+  send(start, 200_000);
+  assert.deepEqual(marks(), []);
+  send({ hook_event_name: "Notification", notification_type: "permission_prompt" }, 210_000);
+  assert.ok(read().transcript.endsWith("t.jsonl"));
+  send(stop("ok"), 220_000);
+  assert.deepEqual(marks(), [], "i kratky tah znacku smaze");
+});
+
 test("bez BuddyBay nic nevznikne", () => {
   const { root, send } = setup();
   fs.rmdirSync(root);

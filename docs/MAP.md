@@ -38,6 +38,8 @@ Aktualizováno: 24. 12. 2026
 | Okno a dock | `place_top_center`, `place_island` | pozice podle pracovní plochy monitoru (nad lištou) |
 | Spotřeba | `open_usage_window` | otevře `usage.html` |
 | Inbox | `inbox_dir`, `home_inbox_dir`, `parse_message`, `take_inbox`, `take_from`, `inbox_path` | čte `%USERPROFILE%\.buddybay\inbox` a `%APPDATA%\BuddyBay\inbox` |
+| Čekající sessions | `waiting_sessions`, `clear_waiting` | značky v `%USERPROFILE%\.buddybay\waiting` |
+| Nová verze | `find_update` | jen zjistí, nic nestahuje |
 | Celá obrazovka | `user_busy` | stav z `SHQueryUserNotificationState` |
 | Toast | `notify_report` | Windows notifikace, volá JS když okno nemá fokus |
 | Čtení notifikací | `notif_listener` (modul, jen Windows), `load_config`, `forward` | vlákno každé 3 s čte toasty ostatních aplikací podle `%APPDATA%\BuddyBay\notify.json` (nastavení v aplikaci) a povolené předává do inboxu |
@@ -58,6 +60,8 @@ Aktualizováno: 24. 12. 2026
 | Inbox | `pollInbox`, `startInbox`, `showReport` | toast přes `notify_report` |
 | Bublina | `say`, `hideBubble`, `openHistory` | najetí ji podrží, klik otevře historii |
 | Fronta a tichý režim | `pollInbox`, `pumpReports`, `showSummary`, `updateQuiet`, `setDnd` | hlášení po jednom, při Nerušit nebo celé obrazovce sbírá a pak shrne |
+| Nová verze | `checkForUpdate`, `installUpdate` | jednou denně, instaluje až po kliknutí |
+| Číslo čekajících sessions | `pollWaiting`, `showWaiting`, `waitingBadge` | odznak u buddyho, sbalený úchyt zčervená |
 | Hlas | `VOICE_KEY`, `VOICE_MODES`, `speak`, `speakButton`, `pickVoice`, `voiceSettings` | hlasy z Windows přes `speechSynthesis`, jen místní; výška hlasu je u buddyho (`pitch`) |
 | Přehled sessions | `isSessionsQuery`, `showSessions` | `/sessions`, otázka nebo pravý klik; bez volání modelu |
 | Umístění | `PLACEMENTS`, `windowBox`, `applySize`, `setPlacement`, `placementPicker` | top, bottom, left, right |

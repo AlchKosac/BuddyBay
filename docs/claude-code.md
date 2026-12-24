@@ -42,3 +42,9 @@ Napiš buddymu „jak jsou na tom sessions?“ nebo `/sessions`, případně pra
 - **kontext**: tokeny v posledním volání modelu. **přečteno**: součet `cache_read`. **výstup**: součet výstupu.
 - **ROTUJ**: přepis má přes 3 000 řádků (stejné pravidlo jako `_START_HERE\tools\session_costs.py`).
 - Součty jsou nižší než v `session_costs.py`: jedna odpověď má v přepisu víc řádků se stejným `usage` a tady se počítá jednou.
+
+## Číslo čekajících sessions
+
+Když se hlásí, že session čeká na člověka, hook zapíše značku do `%USERPROFILE%\.buddybay\waiting`. BuddyBay z nich
+ukazuje červené číslo u buddyho. Značka zmizí po nové zprávě v session, po dalším konci tahu nebo, u schválení, jakmile
+přibude něco v přepisu. Značky starší než 24 hodin se nepočítají.

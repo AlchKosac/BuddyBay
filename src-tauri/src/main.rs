@@ -371,6 +371,67 @@ fn home_inbox_dir() -> Result<std::path::PathBuf, String> {
     Ok(dir)
 }
 
+/// Znacky sessions, ktere cekaji na cloveka (pise a maze je tools/claude-hook.mjs).
+const WAITING_MAX_AGE_MS: u64 = 24 * 60 * 60 * 1000;
+/// Rezerva mezi znackou a poslednim zapisem do prepisu.
+const WAITING_SLACK_MS: u64 = 2000;
+
+#[derive(Serialize)]
+pub struct WaitingSession {
+    id: String,
+    text: String,
+    ts: u64,
+}
+
+fn waiting_dir() -> Result<std::path::PathBuf, String> {
+    let base = std::env::var("USERPROFILE").map_err(|_| "USERPROFILE neni nastaveno".to_string())?;
+    Ok(std::path::PathBuf::from(base).join(".buddybay").join("waiting"))
+}
+
+fn waiting_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let Ok(files) = std::fs::read_dir(dir) else { return Vec::new() };
+    files.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect()
+}
+
+fn waiting_from(dir: &std::path::Path, now: u64) -> Vec<WaitingSession> {
+    let mut out: Vec<WaitingSession> = waiting_files(dir)
+        .into_iter()
+        .filter_map(|path| {
+            let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
+            let ts = v.get("ts")?.as_u64()?;
+            if now.saturating_sub(ts) > WAITING_MAX_AGE_MS {
+                return None;
+            }
+            // Po schvaleni session pokracuje bez noveho zadani; pozna se to podle prepisu.
+            if let Some(transcript) = v.get("transcript").and_then(|t| t.as_str()) {
+                let modified = std::fs::metadata(transcript).and_then(|m| m.modified()).ok();
+                let modified = modified.and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok());
+                if modified.is_some_and(|m| m.as_millis() as u64 > ts + WAITING_SLACK_MS) {
+                    return None;
+                }
+            }
+            Some(WaitingSession { id: path.file_stem()?.to_string_lossy().into_owned(), text: str_field(&v, "text", 400)?, ts })
+        })
+        .collect();
+    out.sort_by_key(|w| w.ts);
+    out
+}
+
+#[tauri::command]
+fn waiting_sessions() -> Result<Vec<WaitingSession>, String> {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?;
+    Ok(waiting_from(&waiting_dir()?, now.as_millis() as u64))
+}
+
+/// Smaze znacky (jen je, sessions se nic nestane).
+#[tauri::command]
+fn clear_waiting() -> Result<(), String> {
+    for path in waiting_files(&waiting_dir()?) {
+        std::fs::remove_file(path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxMessage {
@@ -602,6 +663,21 @@ fn set_shortcut(kind: String, enabled: bool) -> Result<bool, String> {
         let _ = (kind, enabled);
         Err("Shortcuts are available on Windows only".to_string())
     }
+}
+
+#[derive(Serialize)]
+struct UpdateInfo {
+    version: String,
+    notes: String,
+}
+
+/// Jen zjisti, jestli je na GitHubu nova verze. Nic nestahuje.
+#[tauri::command]
+async fn find_update(app: tauri::AppHandle) -> Result<Option<UpdateInfo>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let found = updater.check().await.map_err(|e| e.to_string())?;
+    Ok(found.map(|u| UpdateInfo { version: u.version, notes: u.body.unwrap_or_default() }))
 }
 
 /// Zkontroluje novou verzi na GitHubu; kdyz je, stahne, nainstaluje a restartuje aplikaci.
@@ -909,6 +985,9 @@ fn main() {
             quit_app,
             app_version,
             check_update,
+            find_update,
+            waiting_sessions,
+            clear_waiting,
             place_island,
             open_usage_window,
             take_inbox,
@@ -926,6 +1005,30 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn waiting_ends_by_age_or_by_new_transcript_lines() {
+        let dir = std::env::temp_dir().join(format!("bb-waiting-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("t.jsonl");
+        std::fs::write(&log, "x").unwrap();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+        let put = |name: &str, ts: u64, transcript: bool| {
+            let mut v = serde_json::json!({ "text": name, "ts": ts });
+            if transcript {
+                v["transcript"] = serde_json::json!(log.to_string_lossy());
+            }
+            std::fs::write(dir.join(format!("{name}.json")), v.to_string()).unwrap();
+        };
+        put("question", now - 60_000, false);
+        put("approval", now, true);
+        put("approved", now - 60_000, true);
+        put("old", now - WAITING_MAX_AGE_MS - 1, false);
+        std::fs::write(dir.join("broken.json"), "{").unwrap();
+        let ids: Vec<String> = waiting_from(&dir, now).into_iter().map(|w| w.id).collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(ids, ["question", "approval"]);
+    }
 
     #[test]
     fn takes_valid_messages_and_moves_broken_ones() {
