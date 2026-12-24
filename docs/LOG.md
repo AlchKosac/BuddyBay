@@ -11,3 +11,4 @@
 - 2026-12-22: klikací bublina (podržení najetím, klik otevře historii, hlášení čeká); vydáno jako 0.1.8.
 - 2026-12-22: předčítání hlášení hlasem z Windows (hned nebo tlačítkem v bublině, výška hlasu u buddyho); vydáno jako 0.1.8.
 - 2026-12-22: oprava oříznuté nabídky na pravý klik (výška okna podle nabídky, smáčknutá nabídka u docku dole); vydáno jako 0.1.9.
+- 2026-12-24: tichý režim, fronta hlášení a souhrn, pole `source` a `waiting` v inboxu; vydáno jako 0.1.10.

@@ -380,6 +380,8 @@ pub struct InboxMessage {
     mood: String,
     ts: u64, // epoch v ms
     silent: bool, // bez Windows toastu (zprava uz prisla jako notifikace)
+    source: String, // odkud hlaseni je (napr. session); novejsi nahradi starsi v souhrnu
+    waiting: bool, // ceka se na cloveka
 }
 
 fn str_field(v: &serde_json::Value, key: &str, max: usize) -> Option<String> {
@@ -400,6 +402,8 @@ fn parse_message(bytes: &[u8], file_ts: u64, file_stem: &str) -> Result<InboxMes
         mood: str_field(&v, "mood", 20).unwrap_or_default(),
         ts: v.get("ts").and_then(|x| x.as_u64()).unwrap_or(file_ts),
         silent: v.get("silent").and_then(|x| x.as_bool()).unwrap_or(false),
+        source: str_field(&v, "source", 80).unwrap_or_default(),
+        waiting: v.get("waiting").and_then(|x| x.as_bool()).unwrap_or(false),
     })
 }
 
@@ -641,6 +645,25 @@ fn notify_report(app: tauri::AppHandle, title: String, body: String) -> Result<(
         .body(body)
         .show()
         .map_err(|e| e.to_string())
+}
+
+/// Bezi hra, video na celou obrazovku nebo prezentace? Tehdy buddy mlci.
+#[tauri::command]
+fn user_busy() -> bool {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::Shell::{
+            SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+        };
+        return match unsafe { SHQueryUserNotificationState() } {
+            Ok(s) => s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE,
+            Err(_) => false,
+        };
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
 }
 
 /// Zobrazi hlavni okno a da mu fokus.
@@ -891,6 +914,7 @@ fn main() {
             take_inbox,
             inbox_path,
             notify_report,
+            user_busy,
             sessions::claude_sessions,
             notif_listener::get_notify_config,
             notif_listener::set_notify_config
@@ -907,12 +931,13 @@ mod tests {
     fn takes_valid_messages_and_moves_broken_ones() {
         let dir = std::env::temp_dir().join(format!("bb-inbox-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("failed")).unwrap();
-        std::fs::write(dir.join("a.json"), r#"{"text":"ahoj","mood":"happy"}"#).unwrap();
+        std::fs::write(dir.join("a.json"), r#"{"text":"ahoj","mood":"happy","source":"s1","waiting":true}"#).unwrap();
         std::fs::write(dir.join("b.json"), "{").unwrap();
         assert!(take_from(&dir).unwrap().is_empty(), "cerstve soubory se jeste nectou");
         std::thread::sleep(Duration::from_millis(1100));
         let msgs = take_from(&dir).unwrap();
         assert_eq!((msgs.len(), msgs[0].text.as_str(), msgs[0].id.as_str()), (1, "ahoj", "a"));
+        assert_eq!((msgs[0].source.as_str(), msgs[0].waiting), ("s1", true));
         assert!(dir.join("failed").join("b.json").exists() && !dir.join("a.json").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }

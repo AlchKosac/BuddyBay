@@ -35,7 +35,7 @@ export function clip(text, max) {
 export function describeStop(message, texts) {
   const text = plain(message);
   const sentences = text.split(/(?<=[.!?…])\s+/).filter(Boolean);
-  if (text.endsWith("?")) return { label: texts.question, detail: clip(sentences.at(-1), 200), mood: "waving" };
+  if (text.endsWith("?")) return { label: texts.question, detail: clip(sentences.at(-1), 200), mood: "waving", waiting: true };
   return { label: texts.done, detail: clip(sentences[0] ?? "", 200), mood: "happy" };
 }
 
@@ -98,6 +98,7 @@ export function handle(event, { root, stampDir, lang = "en", minSeconds = 60, no
       label: permission ? texts.permission : texts.input,
       detail: permission ? "" : clip(plain(event.message), 200),
       mood: "waving",
+      waiting: true,
     };
   } else return null;
 
@@ -108,7 +109,7 @@ export function handle(event, { root, stampDir, lang = "en", minSeconds = 60, no
   const head = `${sessionName(event.transcript_path, event.cwd)}: ${report.label}`;
   const text = report.detail ? `${head}. ${report.detail}` : head;
   const file = path.join(inbox, `${id}.json`);
-  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ id, text, mood: report.mood, ts: now }));
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ id, text, mood: report.mood, ts: now, source: PREFIX + session, waiting: report.waiting === true }));
   fs.renameSync(`${file}.tmp`, file);
   return file;
 }

@@ -482,17 +482,23 @@ const bubble = document.getElementById("bubble");
 const BUBBLE_LEAVE_MS = 3000; // jak dlouho bublina zustane po odjeti mysi
 let bubbleTimer = null;
 let bubbleBuddyId = null;     // buddy, jehoz historii otevre klik; null = na bublinu nejde kliknout
-let heldReport = null;        // hlaseni, ktere prislo, kdyz uzivatel cetl jine
+let bubbleSince = 0;
+const SPEECH_HOLD_MS = 45000; // nejdele tak dlouho ceka bublina na docteni nahlas
 
 function hideBubble() {
   clearTimeout(bubbleTimer);
   bubble.hidden = true;
   applySize();
+  setTimeout(pumpReports, QUEUE_GAP_MS); // dalsi hlaseni z fronty
 }
 
 function hideBubbleIn(ms) {
   clearTimeout(bubbleTimer);
-  bubbleTimer = setTimeout(hideBubble, ms);
+  bubbleTimer = setTimeout(() => {
+    // Dokud se cte nahlas, bublina zustane.
+    if (window.speechSynthesis?.speaking && Date.now() - bubbleSince < SPEECH_HOLD_MS) hideBubbleIn(500);
+    else hideBubble();
+  }, ms);
 }
 
 function bubbleHovered() { return !bubble.hidden && bubble.matches(":hover"); }
@@ -502,6 +508,7 @@ function say(text, ms = 4000, buddyId = null, speech = "") {
   bubble.replaceChildren(...(speech && canSpeak() ? [speakButton(speech, buddyId)] : []), document.createTextNode(text));
   bubble.scrollTop = 0;
   bubble.hidden = false;
+  bubbleSince = Date.now();
   bubbleBuddyId = buddyId;
   bubble.classList.toggle("clickable", buddyId !== null);
   bubble.title = buddyId !== null ? t("bubble.open") : "";
@@ -512,18 +519,11 @@ function say(text, ms = 4000, buddyId = null, speech = "") {
 
 bubble.addEventListener("mouseenter", () => clearTimeout(bubbleTimer));
 bubble.addEventListener("mouseleave", () => {
-  if (bubble.hidden) return;
-  if (heldReport) {
-    const { text, buddyId, speech } = heldReport;
-    heldReport = null;
-    revealIsland();
-    say(text, REPORT_MS, buddyId, speech);
-  } else hideBubbleIn(BUBBLE_LEAVE_MS);
+  if (!bubble.hidden) hideBubbleIn(BUBBLE_LEAVE_MS);
 });
 bubble.addEventListener("click", () => {
   stopSpeaking();
   if (bubbleBuddyId === null || String(window.getSelection())) return; // oznacovani textu neni klik
-  heldReport = null; // je v historii
   hideBubble();
   openHistory(bubbleBuddyId);
 });
@@ -770,18 +770,90 @@ function showReport(buddy, m) {
   const mood = PETS[buddy.petId].states[m.mood] ? m.mood : "waving";
   revealIsland();
   setPetState(mood, buddy.id);
-  const text = `${buddy.name}: ${m.text}`;
-  if (bubbleHovered()) heldReport = { text, buddyId: buddy.id, speech: m.text };
-  else say(text, REPORT_MS, buddy.id, m.text);
+  say(`${buddy.name}: ${m.text}`, REPORT_MS, buddy.id, m.text);
   if (voiceCfg.mode === "auto") speak(m.text, buddy);
   setTimeout(() => setPetState("idle", buddy.id), 8000);
+}
+
+// Hlaseni cekaji ve fronte, az zmizi predchozi bublina. V tichem rezimu (Nerusit nebo
+// aplikace na celou obrazovku) se jen sbiraji a potom je buddy shrne.
+const DND_KEY = "buddybay.dnd";
+const FULLSCREEN_KEY = "buddybay.quietFullscreen";
+const CALM_MS = 10000;     // klid jeste chvili po konci celoobrazovkove aplikace
+const QUEUE_GAP_MS = 400;
+const SUMMARY_FROM = 4;    // tolik cekajicich hlaseni se uz ukaze najednou
+const SUMMARY_ROWS = 5;
+let reportQueue = [];      // [{ buddyId, text, mood, source, waiting }]
+let missed = [];
+let quiet = false;
+let lastBusy = -Infinity;
+
+function dndOn() { return storageGet(DND_KEY) === "1"; }
+function quietFullscreen() { return storageGet(FULLSCREEN_KEY) !== "0"; }
+
+function setDnd(on) {
+  storageSet(DND_KEY, on ? "1" : "0");
+  island.classList.toggle("dnd", on);
+  if (on) { quiet = true; stopSpeaking(); }
+  if (settingsOpen) renderSettings();
+}
+
+async function updateQuiet() {
+  let busy = false;
+  if (quietFullscreen()) {
+    try { busy = await invoke("user_busy") === true; } catch (_) { /* neznamy stav = nerusit neni duvod */ }
+  }
+  if (busy) lastBusy = Date.now();
+  quiet = dndOn() || (quietFullscreen() && Date.now() - lastBusy < CALM_MS);
+}
+
+/** Prida hlaseni; starsi ze stejneho zdroje (session) uz neplati. */
+function addReport(list, item) {
+  const i = item.source ? list.findIndex((r) => r.source === item.source) : -1;
+  if (i >= 0) list.splice(i, 1);
+  list.push(item);
+}
+
+function showSummary(items) {
+  const sorted = [...items].sort((a, b) => Number(b.waiting) - Number(a.waiting));
+  const waiting = items.filter((r) => r.waiting).length;
+  const same = items.every((r) => r.buddyId === items[0].buddyId);
+  const buddy = (same ? findBuddy(items[0].buddyId) : findBuddy(selectedId)) ?? activeBuddies()[0];
+  if (!buddy) return;
+  const cut = (s) => ([...s].length > 110 ? `${[...s].slice(0, 109).join("")}…` : s);
+  const head = t(waiting ? "summary.headWaiting" : "summary.head", { count: items.length, waiting });
+  const rows = sorted.slice(0, SUMMARY_ROWS).map((r) => `• ${cut(r.text)}`);
+  if (sorted.length > SUMMARY_ROWS) rows.push(t("summary.more", { count: sorted.length - SUMMARY_ROWS }));
+  // Nahlas jen pocet a to, co ceka na cloveka.
+  const speech = [head, ...sorted.filter((r) => r.waiting).map((r) => r.text)].join(" ");
+  revealIsland();
+  setPetState("waving", buddy.id);
+  say([head, ...rows].join("\n"), REPORT_MS * 2, buddy.id, speech);
+  if (voiceCfg.mode === "auto") speak(speech, buddy);
+  setTimeout(() => setPetState("idle", buddy.id), 8000);
+}
+
+/** Ukaze dalsi hlaseni, kdyz neni videt zadna bublina a neni ticho. */
+function pumpReports() {
+  if (quiet) {
+    for (const r of reportQueue.splice(0)) addReport(missed, r);
+    return;
+  }
+  if (!bubble.hidden) return;
+  const items = missed.length ? missed.splice(0)
+    : reportQueue.splice(0, reportQueue.length >= SUMMARY_FROM ? reportQueue.length : 1);
+  if (items.length > 1) { showSummary(items); return; }
+  const buddy = items.length ? findBuddy(items[0].buddyId) : null;
+  if (buddy) showReport(buddy, items[0]);
 }
 
 async function pollInbox() {
   if (!invoke) return;
   let msgs;
   try { msgs = await invoke("take_inbox"); } catch (_) { return; }
-  if (!Array.isArray(msgs) || msgs.length === 0) return;
+  if (!Array.isArray(msgs)) return;
+  if (msgs.length + missed.length + reportQueue.length === 0) return;
+  await updateQuiet();
   const seen = loadList(SEEN_KEY);
   const seenSet = new Set(seen);
   for (const m of msgs) {
@@ -791,13 +863,14 @@ async function pollInbox() {
     const buddy = findBuddyByName(m.buddy) ?? activeBuddies()[0] ?? null;
     if (!buddy) continue;
     pushChat(buddy.id, "report", m.text, m.ts);
-    showReport(buddy, m);
+    addReport(reportQueue, { buddyId: buddy.id, text: m.text, mood: m.mood, source: m.source, waiting: m.waiting === true });
     // Okno bez fokusu (schovane, v jinem okne): ukaz i Windows toast.
-    if (!document.hasFocus() && !m.silent) {
+    if (!quiet && !document.hasFocus() && !m.silent) {
       invoke("notify_report", { title: buddy.name, body: m.text.slice(0, 200) }).catch(() => {});
     }
   }
-  storageSet(SEEN_KEY, JSON.stringify(seen.slice(-SEEN_MAX)));
+  if (msgs.length) storageSet(SEEN_KEY, JSON.stringify(seen.slice(-SEEN_MAX)));
+  pumpReports();
 }
 
 function startInbox() {
@@ -939,7 +1012,7 @@ form.addEventListener("submit", async (e) => {
     }
     revealIsland();
     say(t("chat.reply", { name: buddy.name, text: reply }), 15000, buddy.id, reply);
-    if (voiceCfg.mode === "auto" && voiceCfg.replies) speak(reply, buddy);
+    if (voiceCfg.mode === "auto" && voiceCfg.replies && !dndOn()) speak(reply, buddy);
     pushChat(buddy.id, "agent", reply);
     setTimeout(() => setPetState("idle", buddy.id), 6000);
     return;
@@ -1323,6 +1396,10 @@ function renderSettings() {
     on: { change: (e) => setSkin(e.target.value) },
   }, SKINS.map((s) => el("option", { value: s, text: t(`skin.${s}`), selected: s === currentSkin() })));
 
+  const quietCheck = (label, checked, change) => el("label", { className: "check" }, [
+    el("input", { type: "checkbox", checked, "aria-label": label, on: { change: (e) => change(e.target.checked) } }),
+    el("span", { text: label }),
+  ]);
   const autoHideBox = el("input", {
     type: "checkbox", checked: autoHidePref(), "aria-label": t("island.autohide"),
     on: { change: (e) => {
@@ -1459,6 +1536,11 @@ function renderSettings() {
       notifyApps,
       el("span", { className: "ts", text: t("notify.hint") }),
     ),
+    section(t("section.quiet"),
+      quietCheck(t("quiet.dnd"), dndOn(), setDnd),
+      quietCheck(t("quiet.fullscreen"), quietFullscreen(), (on) => storageSet(FULLSCREEN_KEY, on ? "1" : "0")),
+      el("span", { className: "ts", text: t("quiet.hint") }),
+    ),
     section(t("section.voice"), ...voiceSettings()),
     section(t("section.usage"), el("button", {
       type: "button", text: t("usage.open"),
@@ -1578,6 +1660,7 @@ function openMenu() {
     [t("settings.open"), toggleSettings],
     ...(isVertical() ? [] : [[t("terminal.toggle"), toggleTerminal]]),
     [t("menu.sessions"), () => showSessions()],
+    [dndOn() ? t("menu.dndOff") : t("menu.dndOn"), () => setDnd(!dndOn())],
     [buddyOnly() ? t("menu.showBar") : t("menu.buddyOnly"), () => setBuddyOnly(!buddyOnly())],
   ];
   menuEl.replaceChildren(...items.map(([label, fn]) => el("button", {
@@ -1793,6 +1876,7 @@ function startApp() {
   startInbox();
   document.documentElement.dataset.side = currentSide();
   document.documentElement.toggleAttribute("data-buddyonly", buddyOnly());
+  island.classList.toggle("dnd", dndOn());
   applyTermSize();
   placePrompt();
   document.documentElement.style.setProperty("--ui-scale", String(uiScale()));

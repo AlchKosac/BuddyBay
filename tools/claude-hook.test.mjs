@@ -27,14 +27,16 @@ test("dlouhy tah ohlasi prvni vetu", () => {
   send(start, 1000);
   const r = send(stop("**Verze** je [venku](http://x). Další věta."), 100_000);
   assert.equal(r.text, "Demo / Agent dock: hotovo. Verze je venku.");
+  assert.deepEqual([r.source, r.waiting], ["claude-abcdef12-3456", false]);
   assert.equal(send(stop("znovu"), 900_000), null, "bez noveho zadani uz nic");
 });
 
 test("otazka na konci znamena cekani", () => {
   const { send } = setup();
   send(start, 1000);
-  assert.equal(send(stop("Hotovo. Mám to pushnout?"), 100_000).text,
-    "Demo / Agent dock: čeká na tvoji odpověď. Mám to pushnout?");
+  const r = send(stop("Hotovo. Mám to pushnout?"), 100_000);
+  assert.equal(r.text, "Demo / Agent dock: čeká na tvoji odpověď. Mám to pushnout?");
+  assert.equal(r.waiting, true);
 });
 
 test("kratky tah a podrizeny agent mlci", () => {

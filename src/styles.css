@@ -223,6 +223,9 @@ body {
   display: none;
 }
 
+/* Nerusit: buddy je ztlumeny, aby bylo videt, ze mlci. */
+.island.dnd .buddies { opacity: 0.45; }
+
 /* Aktivni buddy na liste */
 .buddies {
   display: flex;

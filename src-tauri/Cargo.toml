@@ -1,6 +1,6 @@
 [package]
 name = "buddybay"
-version = "0.1.9"
+version = "0.1.10"
 description = "BuddyBay - plovouci ostrov pro AI agenty a jejich mazlicky"
 edition = "2021"
 
@@ -23,4 +23,5 @@ windows = { version = "0.61", features = [
   "UI_Notifications",
   "UI_Notifications_Management",
   "Win32_System_WinRT",
+  "Win32_UI_Shell",
 ] }

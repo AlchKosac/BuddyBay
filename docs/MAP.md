@@ -1,6 +1,6 @@
 # Mapa kódu
 
-Aktualizováno: 22. 12. 2026
+Aktualizováno: 24. 12. 2026
 
 ## Složky a soubory
 
@@ -38,6 +38,7 @@ Aktualizováno: 22. 12. 2026
 | Okno a dock | `place_top_center`, `place_island` | pozice podle pracovní plochy monitoru (nad lištou) |
 | Spotřeba | `open_usage_window` | otevře `usage.html` |
 | Inbox | `inbox_dir`, `home_inbox_dir`, `parse_message`, `take_inbox`, `take_from`, `inbox_path` | čte `%USERPROFILE%\.buddybay\inbox` a `%APPDATA%\BuddyBay\inbox` |
+| Celá obrazovka | `user_busy` | stav z `SHQueryUserNotificationState` |
 | Toast | `notify_report` | Windows notifikace, volá JS když okno nemá fokus |
 | Čtení notifikací | `notif_listener` (modul, jen Windows), `load_config`, `forward` | vlákno každé 3 s čte toasty ostatních aplikací podle `%APPDATA%\BuddyBay\notify.json` (nastavení v aplikaci) a povolené předává do inboxu |
 | Tray | `build_tray`, `show_main_window` | ikona v oznamovací oblasti s menu |
@@ -55,7 +56,8 @@ Aktualizováno: 22. 12. 2026
 | Chat | `renderChat`, `openChat`, `onBuddyClick`, `pushChat` | |
 | Spotřeba | `USAGE_KEY`, `loadUsage`, `recordUsage` | localStorage `buddybay.usage` |
 | Inbox | `pollInbox`, `startInbox`, `showReport` | toast přes `notify_report` |
-| Bublina | `say`, `hideBubble`, `openHistory`, `heldReport` | najetí ji podrží, klik otevře historii, nové hlášení počká |
+| Bublina | `say`, `hideBubble`, `openHistory` | najetí ji podrží, klik otevře historii |
+| Fronta a tichý režim | `pollInbox`, `pumpReports`, `showSummary`, `updateQuiet`, `setDnd` | hlášení po jednom, při Nerušit nebo celé obrazovce sbírá a pak shrne |
 | Hlas | `VOICE_KEY`, `VOICE_MODES`, `speak`, `speakButton`, `pickVoice`, `voiceSettings` | hlasy z Windows přes `speechSynthesis`, jen místní; výška hlasu je u buddyho (`pitch`) |
 | Přehled sessions | `isSessionsQuery`, `showSessions` | `/sessions`, otázka nebo pravý klik; bez volání modelu |
 | Umístění | `PLACEMENTS`, `windowBox`, `applySize`, `setPlacement`, `placementPicker` | top, bottom, left, right |

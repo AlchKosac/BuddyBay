@@ -1,8 +1,9 @@
 # Stav práce
 
-Aktualizováno: 22. 12. 2026
+Aktualizováno: 24. 12. 2026
 
 ## Hotovo
+- Vydána verze 0.1.10 (tichý režim, fronta hlášení a souhrn).
 - Vydána verze 0.1.9 (oprava oříznuté nabídky na pravý klik).
 - Vydána verze 0.1.8 (klikací bublina, předčítání hlášení hlasem z Windows).
 - Vydána verze 0.1.7 (hlášení ze sessions Claude Code, přehled sessions, inbox v `~\.buddybay`).
@@ -16,6 +17,7 @@ Aktualizováno: 22. 12. 2026
 - Kontrola `CLAUDE.md` a `docs/MAP.md` proti kódu (cesty existují, funkce sedí; doplněny `build.rs`, `Cargo.lock`, přesný popis souborů peťů).
 
 ## Rozpracované
+- Neověřeno: rozpoznání skutečné hry na celou obrazovku (tichý režim, vydáno v 0.1.10).
 - Hlášení ze skutečné Claude Code session v nainstalované aplikaci potvrzeno majitelem 22. 12. 2026 (screenshot).
 - Neověřeno v nainstalované aplikaci: klikací bublina a předčítání hlasem (vydáno v 0.1.8). Lokální AI hlas ne, majitel nechce zatěžovat počítač.
 - Hlášení z Claude Code a přehled sessions (vydáno v 0.1.7, popis v `docs/claude-code.md`). Neověřeno: hook spuštěný skutečnou session a obojí v nainstalované aplikaci.

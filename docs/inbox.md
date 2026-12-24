@@ -31,6 +31,13 @@ uloží se do jeho historie a soubor se smaže. Neplatný soubor se přesune do 
 | `id` | ne | Identifikátor pro deduplikaci, nejvýš 80 znaků. Když chybí, použije se název souboru. |
 | `mood` | ne | Pozice buddyho: `happy`, `waving`, `jumping`, `thinking`, `failed` a další stavy daného petu. Výchozí je `waving`. |
 | `ts` | ne | Čas v milisekundách od epochy (`Date.now()`). Když chybí, použije se čas změny souboru. |
+| `source` | ne | Odkud hlášení je (třeba session), nejvýš 80 znaků. Ve frontě a v souhrnu nahradí novější hlášení starší ze stejného zdroje. |
+| `waiting` | ne | `true`, když se čeká na člověka. V souhrnu jsou taková hlášení první. |
+
+## Fronta a tichý režim
+
+Hlášení se ukazují po jednom. Když jich čeká 4 a víc, buddy je ukáže v jednom souhrnu. V tichém režimu (Nerušit, nebo
+aplikace na celou obrazovku) se jen ukládají do historie, bez bubliny, hlasu a Windows toastu. Souhrn přijde 10 s poté.
 
 ## Pravidla
 
