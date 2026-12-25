@@ -216,6 +216,21 @@ body {
   cursor: pointer;
 }
 .speak-btn:hover { border-color: var(--accent); }
+.open-btn {
+  flex: none;
+  padding: 0 6px;
+  font: inherit;
+  line-height: 18px;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--island-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.open-btn:hover { border-color: var(--accent); }
+.msg > .open-btn { float: right; margin: -14px -4px 2px 8px; }
+.report-rows { display: flex; flex-direction: column; gap: 3px; }
+.report-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .bubble-action {
   display: block;
   margin-top: 8px;

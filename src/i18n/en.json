@@ -114,6 +114,8 @@
   "rule.history": "History only",
   "rule.none": "No projects yet.",
   "rule.hint": "How to report sessions from each project. When the voice is off, nothing is read.",
+  "open.session": "Open session",
+  "open.failed": "Could not open the session: {error}",
   "section.quiet": "Quiet mode",
   "quiet.dnd": "Do not disturb",
   "quiet.fullscreen": "Stay quiet in full screen (game, video, presentation)",

@@ -803,6 +803,7 @@ function renderChat() {
   }
   chatLogEl.replaceChildren(...items.map((m) => el("div", { className: `msg ${m.role}` }, [
     ...(m.ts ? [el("span", { className: "msg-time", text: timeLabel(m.ts) })] : []),
+    ...(m.open ? [openButton(m.open)] : []),
     m.sessions ? sessionsTable(m.sessions) : document.createTextNode(m.text),
   ])), ...queued.map((text) => el("div", { className: "msg user queued" }, [
     el("span", { className: "msg-time", text: t("chat.queued") }),
@@ -823,7 +824,7 @@ function syncChat() {
 function pushChat(id, role, text, ts = null, extra = {}) {
   const time = ts ?? Date.now();
   (chatHistory[id] ??= []).push({ role, text, ts: time, ...extra });
-  if (role === "report") saveReport(id, text, time, extra.kind);
+  if (role === "report") saveReport(id, text, time, extra);
   if (!chatEl.hidden && logBuddyId() === id) renderChat();
 }
 
@@ -851,16 +852,16 @@ function loadList(key) {
   try { return JSON.parse(storageGet(key) ?? "[]") ?? []; } catch (_) { return []; }
 }
 
-function saveReport(buddyId, text, ts, kind) {
+function saveReport(buddyId, text, ts, { kind, open }) {
   const list = loadList(REPORTS_KEY);
-  list.push({ buddyId, text, ts, kind });
+  list.push({ buddyId, text, ts, kind, open });
   storageSet(REPORTS_KEY, JSON.stringify(list.slice(-REPORTS_MAX)));
 }
 
 /** Pri startu nacte ulozena hlaseni do historie chatu. */
 function loadReportsIntoChat() {
   for (const r of loadList(REPORTS_KEY)) {
-    (chatHistory[r.buddyId] ??= []).push({ role: "report", text: r.text, ts: r.ts, kind: r.kind });
+    (chatHistory[r.buddyId] ??= []).push({ role: "report", text: r.text, ts: r.ts, kind: r.kind, open: r.open });
   }
 }
 
@@ -868,6 +869,32 @@ function findBuddyByName(name) {
   const n = String(name || "").trim().toLowerCase();
   if (!n) return null;
   return buddies.find((b) => b.name.trim().toLowerCase() === n) ?? null;
+}
+
+// --- Otevreni session v aplikaci Claude ----------------------------------------
+function openSession(id) {
+  stopSpeaking();
+  hideBubble();
+  invoke?.("open_session", { id }).catch((err) => say(t("open.failed", { error: err }), 6000));
+}
+
+function openButton(id) {
+  return el("button", {
+    type: "button", className: "open-btn", text: "↗", title: t("open.session"), "aria-label": t("open.session"),
+    on: { click: (e) => { e.stopPropagation(); openSession(id); } },
+  });
+}
+
+/** Nadpis a radky hlaseni; radek se znamou session ma tlacitko pro otevreni. */
+function reportRows(head, items, max) {
+  const cut = (s) => ([...s].length > 110 ? `${[...s].slice(0, 109).join("")}…` : s);
+  return el("div", { className: "report-rows" }, [
+    el("div", { text: head }),
+    ...items.slice(0, max).map((r) => el("div", { className: "report-row" }, [
+      el("span", { text: `• ${cut(r.text)}` }), ...(r.open ? [openButton(r.open)] : []),
+    ])),
+    ...(items.length > max ? [el("div", { text: t("summary.more", { count: items.length - max }) })] : []),
+  ]);
 }
 
 // --- Pravidla pro projekty -----------------------------------------------------
@@ -930,7 +957,7 @@ function showReport(buddy, m) {
   revealIsland();
   setPetState(mood, buddy.id);
   if (m.update) say(`${buddy.name}: ${m.text}`, REPORT_MS * 2, null, m.text, { label: t("update.install"), run: installUpdate });
-  else say(`${buddy.name}: ${m.text}`, REPORT_MS, buddy.id, m.text);
+  else say(`${buddy.name}: ${m.text}`, REPORT_MS, buddy.id, m.text, m.open ? { label: t("open.session"), run: () => openSession(m.open) } : null);
   if (readsAloud(m.project)) speak(m.text, buddy);
   setTimeout(() => setPetState("idle", buddy.id), 8000);
 }
@@ -981,16 +1008,13 @@ function showSummary(items) {
   const same = items.every((r) => r.buddyId === items[0].buddyId);
   const buddy = (same ? findBuddy(items[0].buddyId) : findBuddy(selectedId)) ?? activeBuddies()[0];
   if (!buddy) return;
-  const cut = (s) => ([...s].length > 110 ? `${[...s].slice(0, 109).join("")}…` : s);
   const head = t(waiting ? "summary.headWaiting" : "summary.head", { count: items.length, waiting });
-  const rows = sorted.slice(0, SUMMARY_ROWS).map((r) => `• ${cut(r.text)}`);
-  if (sorted.length > SUMMARY_ROWS) rows.push(t("summary.more", { count: sorted.length - SUMMARY_ROWS }));
   // Nahlas jen pocet a to, co ceka na cloveka.
   const aloud = sorted.filter((r) => readsAloud(r.project));
   const speech = [head, ...sorted.filter((r) => r.waiting && ruleOf(r.project) !== "show").map((r) => r.text)].join(" ");
   revealIsland();
   setPetState("waving", buddy.id);
-  say([head, ...rows].join("\n"), REPORT_MS * 2, buddy.id, speech);
+  say(reportRows(head, sorted, SUMMARY_ROWS), REPORT_MS * 2, buddy.id, speech);
   if (aloud.length) speak([head, ...aloud.filter((r) => r.waiting).map((r) => r.text)].join(" "), buddy);
   setTimeout(() => setPetState("idle", buddy.id), 8000);
 }
@@ -1024,10 +1048,10 @@ async function pollInbox() {
     seen.push(m.id);
     const buddy = findBuddyByName(m.buddy) ?? activeBuddies()[0] ?? null;
     if (!buddy) continue;
-    pushChat(buddy.id, "report", m.text, m.ts, { kind: reportKind(m.source) });
+    pushChat(buddy.id, "report", m.text, m.ts, { kind: reportKind(m.source), open: m.open });
     if (m.project) rememberProjects([m.project]);
     if (ruleOf(m.project) === "history") continue;
-    addReport(reportQueue, { buddyId: buddy.id, project: m.project, text: m.text, mood: m.mood, source: m.source, waiting: m.waiting === true });
+    addReport(reportQueue, { buddyId: buddy.id, project: m.project, open: m.open, text: m.text, mood: m.mood, source: m.source, waiting: m.waiting === true });
     // Okno bez fokusu (schovane, v jinem okne): ukaz i Windows toast.
     if (!quiet && !document.hasFocus() && !m.silent) {
       invoke("notify_report", { title: buddy.name, body: m.text.slice(0, 200) }).catch(() => {});
@@ -1055,10 +1079,7 @@ async function pollWaiting() {
 function showWaiting() {
   if (!waitingList.length) return;
   stopSpeaking();
-  const cut = (s) => ([...s].length > 110 ? `${[...s].slice(0, 109).join("")}…` : s);
-  const rows = waitingList.slice(0, WAITING_ROWS).map((w) => `• ${cut(w.text)}`);
-  if (waitingList.length > WAITING_ROWS) rows.push(t("summary.more", { count: waitingList.length - WAITING_ROWS }));
-  say([t("waiting.title", { count: waitingList.length }), ...rows].join("\n"), 20000, null, "", {
+  say(reportRows(t("waiting.title", { count: waitingList.length }), waitingList, WAITING_ROWS), 20000, null, "", {
     label: t("waiting.clear"),
     run: async () => {
       try { await invoke("clear_waiting"); } catch (_) { /* cislo zustane */ }

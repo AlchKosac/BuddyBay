@@ -114,6 +114,8 @@
   "rule.history": "Jen do historie",
   "rule.none": "Zatím žádné projekty.",
   "rule.hint": "Jak hlásit sessions z jednotlivých projektů. Když je hlas vypnutý, nečte se nic.",
+  "open.session": "Otevřít session",
+  "open.failed": "Session se nepodařilo otevřít: {error}",
   "section.quiet": "Tichý režim",
   "quiet.dnd": "Nerušit",
   "quiet.fullscreen": "Mlčet při celé obrazovce (hra, video, prezentace)",

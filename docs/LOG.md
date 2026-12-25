@@ -18,3 +18,4 @@
 - 2026-12-24: fronta zpráv chatu, filtr historie, změna šířky do stran, tabulka sessions, čas u všech zpráv; vydáno jako 0.1.14.
 - 2026-12-24: upozornění na velkou session; vydáno jako 0.1.15.
 - 2026-12-24: pravidla hlášení pro projekty, pole `project` v inboxu; vydáno jako 0.1.16.
+- 2026-12-24: tlačítko Otevřít session, pole `open` v inboxu; vydáno jako 0.1.17.

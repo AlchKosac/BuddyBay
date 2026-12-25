@@ -13,8 +13,8 @@ function setup() {
   const transcript = path.join(dir, "t.jsonl");
   fs.writeFileSync(transcript, '{"type":"custom-title","customTitle":"Agent dock"}\n');
   const base = { session_id: "abcdef12-3456", cwd: "G:\\Projects\\Demo", transcript_path: transcript };
-  const send = (event, now, projectDir) => {
-    const file = handle({ ...base, ...event }, { root, stampDir: path.join(dir, "stamps"), lang: "cs", now, projectDir });
+  const send = (event, now, projectDir, hostSession) => {
+    const file = handle({ ...base, ...event }, { root, stampDir: path.join(dir, "stamps"), lang: "cs", now, projectDir, hostSession });
     return file && JSON.parse(fs.readFileSync(file, "utf8"));
   };
   return { root, send };
@@ -55,6 +55,14 @@ test("projekt je slozka projektu, ne podslozka", () => {
   assert.equal(send(ask, 5).project, "Demo");
   const r = send({ ...ask, cwd: "G:\\Projects\\Demo\\src" }, 6, "G:\\Projects\\Demo");
   assert.deepEqual([r.project, r.text], ["Demo", "Demo / Agent dock: čeká na schválení"]);
+});
+
+test("id session z aplikace Claude jde dal jen ve spravnem tvaru", () => {
+  const { send } = setup();
+  const ask = { hook_event_name: "Notification", notification_type: "permission_prompt" };
+  assert.equal(send(ask, 5, "", "local_ab12-cd").open, "local_ab12-cd");
+  assert.equal(send(ask, 6, "", "local_x&y=1").open, undefined);
+  assert.equal(send(ask, 7).open, undefined);
 });
 
 test("schvaleni se ohlasi hned", () => {

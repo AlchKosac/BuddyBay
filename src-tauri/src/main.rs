@@ -392,6 +392,7 @@ const WAITING_SLACK_MS: u64 = 2000;
 #[derive(Serialize)]
 pub struct WaitingSession {
     id: String,
+    open: String, // id pro open_session, nebo prazdne
     project: String,
     text: String,
     ts: u64,
@@ -426,6 +427,7 @@ fn waiting_from(dir: &std::path::Path, now: u64) -> Vec<WaitingSession> {
             }
             Some(WaitingSession {
                 id: path.file_stem()?.to_string_lossy().into_owned(),
+                open: host_session(&v),
                 project: str_field(&v, "project", 80).unwrap_or_default(),
                 text: str_field(&v, "text", 400)?,
                 ts,
@@ -463,6 +465,7 @@ pub struct InboxMessage {
     source: String, // odkud hlaseni je (napr. session); novejsi nahradi starsi v souhrnu
     waiting: bool, // ceka se na cloveka
     project: String, // slozka projektu, plati pro ni pravidlo z nastaveni
+    open: String, // id pro open_session, nebo prazdne
 }
 
 fn str_field(v: &serde_json::Value, key: &str, max: usize) -> Option<String> {
@@ -486,6 +489,7 @@ fn parse_message(bytes: &[u8], file_ts: u64, file_stem: &str) -> Result<InboxMes
         source: str_field(&v, "source", 80).unwrap_or_default(),
         waiting: v.get("waiting").and_then(|x| x.as_bool()).unwrap_or(false),
         project: str_field(&v, "project", 80).unwrap_or_default(),
+        open: host_session(&v),
     })
 }
 
@@ -749,6 +753,30 @@ fn notify_report(app: tauri::AppHandle, title: String, body: String) -> Result<(
 fn open_tripo() -> Result<(), String> {
     std::process::Command::new("rundll32")
         .args(["url.dll,FileProtocolHandler", "https://studio.tripo3d.ai/workspace/generate"])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Id session v desktopove aplikaci Claude: "local_" a pismena, cislice, pomlcky nebo podtrzitka.
+fn is_host_session(id: &str) -> bool {
+    id.strip_prefix("local_").is_some_and(|rest| {
+        (1..=60).contains(&rest.len()) && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
+fn host_session(v: &serde_json::Value) -> String {
+    str_field(v, "open", 80).filter(|id| is_host_session(id)).unwrap_or_default()
+}
+
+/// Otevre session v aplikaci Claude. Odkaz neni v jeji dokumentaci, po aktualizaci muze prestat fungovat.
+#[tauri::command]
+fn open_session(id: String) -> Result<(), String> {
+    if !is_host_session(&id) {
+        return Err("neplatne id session".into());
+    }
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", &format!("claude://code/continue?session={id}")])
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
@@ -1018,6 +1046,7 @@ fn main() {
             check_update,
             find_update,
             open_tripo,
+            open_session,
             waiting_sessions,
             clear_waiting,
             place_island,
@@ -1037,6 +1066,14 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_plain_host_session_ids_can_be_opened() {
+        assert!(is_host_session("local_a31fa349-c2d3-4b9c-8e76-4baf6b07b5db"));
+        for bad in ["", "local_", "last", "local_a&source=x", "local_a b", "local_../x", "https://x", "local_\u{e1}"] {
+            assert!(!is_host_session(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn chat_messages_keep_order_and_drop_unknown_roles() {

@@ -48,3 +48,9 @@ Napiš buddymu „jak jsou na tom sessions?“ nebo `/sessions`, případně pra
 Když se hlásí, že session čeká na člověka, hook zapíše značku do `%USERPROFILE%\.buddybay\waiting`. BuddyBay z nich
 ukazuje červené číslo u buddyho. Značka zmizí po nové zprávě v session, po dalším konci tahu nebo, u schválení, jakmile
 přibude něco v přepisu. Značky starší než 24 hodin se nepočítají.
+
+## Otevření session z hlášení
+
+Hook posílá ID z proměnné `CLAUDE_CODE_HOST_SESSION_ID`, kterou nastavuje desktopová aplikace Claude. BuddyBay z něj
+složí odkaz `claude://code/continue?session=…`. Odkaz není v oficiální dokumentaci (nalezen v aplikaci 19.56994), po
+její aktualizaci může přestat fungovat. Sessions spuštěné v terminálu ID nemají, tlačítko se u nich neukáže.
